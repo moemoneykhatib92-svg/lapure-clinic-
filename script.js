@@ -46,10 +46,6 @@ const AR = {
   "social.eyebrow": "على وسائل التواصل",
   "social.title": "العيادة،<br />يومًا بيوم.",
   "social.note": "أحدث الأعمال والنتائج وكواليس العمل من صفحتينا على إنستغرام وفيسبوك.",
-  "social.tag1": "شفاه",
-  "social.tag2": "جلسة إشراق",
-  "social.tag3": "ندبات حب الشباب",
-  "social.tag4": "نحت الجسم",
   "social.follow": "تابع <strong>@la.pureclinic</strong> للنتائج اليومية والعروض ونصائح ما بعد العلاج.",
   "social.ig": "إنستغرام",
   "social.fb": "فيسبوك",
@@ -290,6 +286,109 @@ try {
   savedLang = null;
 }
 applyLang(savedLang === "ar" ? "ar" : "en", false);
+
+/* ---------- Social gallery: random photo slideshow ---------- */
+
+const IG_PHOTOS = [
+  { src: "images/social/ig-1.jpg", pos: "50% 40%", alt: "A LaPure post about hair loss and Exosome treatment" },
+  { src: "images/social/ig-2.jpg", pos: "50% 30%", alt: "Dr. Moath Alkhatib in a LaPure video about cosmetic treatment" },
+  { src: "images/social/ig-3.jpg", pos: "50% 35%", alt: "Dr. Moath Alkhatib answering a question on a LaPure video" },
+  { src: "images/social/ig-4.jpg", pos: "50% 35%", alt: "Dr. Moath Alkhatib talking about beauty standards on camera" },
+  { src: "images/social/ig-5.jpg", pos: "50% 50%", alt: "A defined cupid's bow after lip enhancement at LaPure" },
+  { src: "images/social/ig-6.jpg", pos: "50% 50%", alt: "Acne scarring assessment chart from a LaPure skin consultation" },
+  { src: "images/social/ig-7.jpg", pos: "50% 50%", alt: "Hydrated, balanced lip volume after filler at LaPure" },
+  { src: "images/social/ig-8.jpg", pos: "50% 30%", alt: "Dr. Moath Alkhatib in the LaPure studio" },
+  { src: "images/social/ig-9.jpg", pos: "50% 40%", alt: "Dr. Moath Alkhatib at the LaPure reception desk" },
+  { src: "images/social/ig-10.jpg", pos: "50% 35%", alt: "A guest doctor on a LaPure video" },
+  { src: "images/social/ig-11.jpg", pos: "50% 50%", alt: "A client with a brightening facial mask at LaPure" }
+];
+
+const igTiles = Array.from(document.querySelectorAll("#social .social-tile"));
+
+if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const shown = new Set(
+    igTiles.map((tile) => tile.querySelector("img.is-active").getAttribute("src"))
+  );
+  let deck = [];
+
+  const shuffle = (list) => {
+    const out = list.slice();
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const swap = out[i];
+      out[i] = out[j];
+      out[j] = swap;
+    }
+    return out;
+  };
+
+  const nextPhoto = () => {
+    if (!deck.length) deck = shuffle(IG_PHOTOS);
+    const index = deck.findIndex((photo) => !shown.has(photo.src));
+    if (index < 0) return null;
+    return deck.splice(index, 1)[0];
+  };
+
+  const changeTile = (tile) => {
+    if (tile.dataset.busy === "1") return;
+    const current = tile.querySelector("img.is-active");
+    const back = tile.querySelector("img:not(.is-active)");
+    if (!current || !back) return;
+
+    const photo = nextPhoto();
+    if (!photo) return;
+
+    let revealed = false;
+    const reveal = () => {
+      if (revealed) return;
+      revealed = true;
+      back.classList.add("is-active");
+      current.classList.remove("is-active");
+      shown.delete(current.getAttribute("src"));
+      shown.add(photo.src);
+      current.removeAttribute("src");
+      current.removeAttribute("alt");
+      tile.dataset.busy = "0";
+    };
+
+    tile.dataset.busy = "1";
+    back.style.objectPosition = photo.pos;
+    back.alt = photo.alt;
+    back.onload = reveal;
+    back.onerror = () => {
+      tile.dataset.busy = "0";
+      back.onload = null;
+      back.onerror = null;
+    };
+    back.src = photo.src;
+    if (back.complete && back.naturalWidth) reveal();
+  };
+
+  if (!calm) {
+    let inView = true;
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          inView = entry.isIntersecting;
+        });
+      }).observe(document.getElementById("social"));
+    }
+
+    setInterval(() => {
+      if (document.hidden || !inView) return;
+      changeTile(igTiles[Math.floor(Math.random() * igTiles.length)]);
+    }, 3600);
+
+    setTimeout(() => {
+      IG_PHOTOS.forEach((photo) => {
+        const preload = new Image();
+        preload.src = photo.src;
+      });
+    }, 2500);
+  }
+}
 
 /* ---------- Reveal on scroll ---------- */
 
