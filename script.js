@@ -290,17 +290,11 @@ applyLang(savedLang === "ar" ? "ar" : "en", false);
 /* ---------- Social gallery: random photo slideshow ---------- */
 
 const IG_PHOTOS = [
-  { src: "images/social/ig-1.jpg", pos: "50% 40%", alt: "A LaPure post about hair loss and Exosome treatment" },
-  { src: "images/social/ig-2.jpg", pos: "50% 30%", alt: "Dr. Moath Alkhatib in a LaPure video about cosmetic treatment" },
-  { src: "images/social/ig-3.jpg", pos: "50% 35%", alt: "Dr. Moath Alkhatib answering a question on a LaPure video" },
-  { src: "images/social/ig-4.jpg", pos: "50% 35%", alt: "Dr. Moath Alkhatib talking about beauty standards on camera" },
+  { src: "images/social/ig-1.jpg", pos: "50% 25%", alt: "A LaPure post about hair loss and Exosome treatment" },
   { src: "images/social/ig-5.jpg", pos: "50% 50%", alt: "A defined cupid's bow after lip enhancement at LaPure" },
   { src: "images/social/ig-6.jpg", pos: "50% 50%", alt: "Acne scarring assessment chart from a LaPure skin consultation" },
   { src: "images/social/ig-7.jpg", pos: "50% 50%", alt: "Hydrated, balanced lip volume after filler at LaPure" },
-  { src: "images/social/ig-8.jpg", pos: "50% 30%", alt: "Dr. Moath Alkhatib in the LaPure studio" },
-  { src: "images/social/ig-9.jpg", pos: "50% 40%", alt: "Dr. Moath Alkhatib at the LaPure reception desk" },
-  { src: "images/social/ig-10.jpg", pos: "50% 35%", alt: "A guest doctor on a LaPure video" },
-  { src: "images/social/ig-11.jpg", pos: "50% 50%", alt: "A client with a brightening facial mask at LaPure" }
+  { src: "images/social/ig-11.jpg", pos: "50% 45%", alt: "A client with a brightening facial mask at LaPure" }
 ];
 
 const igTiles = Array.from(document.querySelectorAll("#social .social-tile"));
@@ -325,7 +319,11 @@ if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
 
   const nextPhoto = () => {
     if (!deck.length) deck = shuffle(IG_PHOTOS);
-    const index = deck.findIndex((photo) => !shown.has(photo.src));
+    let index = deck.findIndex((photo) => !shown.has(photo.src));
+    if (index < 0) {
+      deck = shuffle(IG_PHOTOS);
+      index = deck.findIndex((photo) => !shown.has(photo.src));
+    }
     if (index < 0) return null;
     return deck.splice(index, 1)[0];
   };
