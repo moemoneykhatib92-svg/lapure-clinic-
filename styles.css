@@ -628,6 +628,50 @@ p:last-child { margin-bottom: 0; }
 }
 .quotes blockquote footer span { color: #8d9a8f; }
 
+/* Google reviews */
+.reviews-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 40px;
+  margin-bottom: 54px;
+}
+.reviews-head .display { margin-top: 6px; color: #f4eee3; }
+.reviews-score-top { display: flex; align-items: center; gap: 18px; }
+.reviews-score-num {
+  font-family: var(--serif);
+  font-size: 3.1rem;
+  line-height: 1;
+  color: #f4eee3;
+}
+.stars {
+  color: var(--gold);
+  font-size: 1rem;
+  letter-spacing: 0.16em;
+  margin: 0;
+  line-height: 1.2;
+}
+.reviews-count {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9c1ae;
+}
+.reviews-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.reviews .btn-light { background: #f4eee3; color: var(--green); }
+.reviews .btn-light:hover { background: #fffdf9; }
+.reviews .btn-ghost--light { border-color: rgba(239, 232, 218, 0.36); color: #f4eee3; }
+.reviews .btn-ghost--light:hover { border-color: #f4eee3; }
+.reviews-note {
+  margin: 36px 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: #8d9a8f;
+  max-width: 60ch;
+}
+
 /* ---------- Booking ---------- */
 
 .book-grid {
@@ -1047,6 +1091,9 @@ p:last-child { margin-bottom: 0; }
 }
 
 @media (max-width: 560px) {
+  .reviews-head { gap: 26px; margin-bottom: 40px; }
+  .reviews-score-num { font-size: 2.5rem; }
+  .reviews-actions .btn { width: 100%; justify-content: center; }
   .person--lead { flex-direction: column; gap: 22px; padding: 32px 26px; }
   .contact-whatsapp { padding: 24px 22px; }
   .contact-whatsapp-actions .btn { width: 100%; justify-content: center; }
