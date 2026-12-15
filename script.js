@@ -389,7 +389,7 @@ const startSocialSlideshow = () => {
       shown.delete(current.getAttribute("src"));
       shown.add(photo.src);
       current.removeAttribute("src");
-      current.removeAttribute("alt");
+      current.setAttribute("alt", "");
       setTileLink(tile, photo);
       tile.dataset.busy = "0";
     };
@@ -452,14 +452,56 @@ if ("IntersectionObserver" in window) {
     { threshold: 0.12, rootMargin: "0px 0px -60px 0px" }
   );
   revealTargets.forEach((el) => observer.observe(el));
+
+  // Safety net: also show anything already on screen. This covers anchor
+  // links and jumps that skip past the observer.
+  let revealQueued = false;
+  const revealInView = () => {
+    revealQueued = false;
+    revealTargets.forEach((el) => {
+      if (el.classList.contains("is-visible")) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight && rect.bottom > 0) {
+        el.classList.add("is-visible");
+        observer.unobserve(el);
+      }
+    });
+  };
+  const queueReveal = () => {
+    if (revealQueued) return;
+    revealQueued = true;
+    requestAnimationFrame(revealInView);
+  };
+  window.addEventListener("scroll", queueReveal, { passive: true });
+  window.addEventListener("resize", queueReveal, { passive: true });
+  window.addEventListener("hashchange", () => {
+    revealInView();
+    setTimeout(revealInView, 450);
+  });
+  window.addEventListener("load", revealInView);
+  revealInView();
 }
 
 /* ---------- Appointment request — sent to the booking API ---------- */
 
 const form = document.getElementById("bookingForm");
 const note = document.getElementById("formNote");
+const defaultNote = note ? note.textContent : "";
 
 if (form) {
+  ["name", "phone", "email"].forEach((id) => {
+    const field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener("input", () => {
+      field.classList.remove("has-error");
+      field.setAttribute("aria-invalid", "false");
+      if (note.classList.contains("is-success")) {
+        note.classList.remove("is-success");
+        note.textContent = cmsText("form.note", defaultNote);
+      }
+    });
+  });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -472,6 +514,7 @@ if (form) {
       const isEmail = id === "email";
       const ok = isEmail ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) : value.length > 1;
       field.classList.toggle("has-error", !ok);
+      field.setAttribute("aria-invalid", ok ? "false" : "true");
       if (!ok && valid) field.focus();
       if (!ok) valid = false;
     });

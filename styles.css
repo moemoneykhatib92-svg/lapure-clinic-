@@ -1037,10 +1037,17 @@ p:last-child { margin-bottom: 0; }
     padding: 8px 32px 28px;
     transform: translateY(-12px);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+    transition: opacity 0.3s var(--ease), transform 0.3s var(--ease), visibility 0s linear 0.3s;
   }
-  .nav.is-open { opacity: 1; transform: none; pointer-events: auto; }
+  .nav.is-open {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.3s var(--ease), transform 0.3s var(--ease), visibility 0s;
+  }
   .nav > a:not(.btn) {
     padding: 15px 0;
     border-bottom: 1px solid var(--line);

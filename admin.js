@@ -68,6 +68,7 @@ const state = {
   adminKey: "",
   apiBase: savedApiBase || (location.protocol === "file:" ? SITE_URL : location.origin),
   bookings: [],
+  bookingsError: "",
   bookingStatus: "pending",
 };
 const statusEl = $("#status");
@@ -404,9 +405,15 @@ const onImageInput = (event) => {
 const onSettingsInput = () => {
   state.data.settings.slideshow = $("#slideshowOn").checked;
   const seconds = Number($("#intervalInput").value);
-  state.data.settings.intervalMs = Number.isFinite(seconds) ? Math.round(seconds * 1000) : 3600;
+  const clamped = Number.isFinite(seconds) ? Math.min(60, Math.max(1.5, seconds)) : 3.6;
+  state.data.settings.intervalMs = Math.round(clamped * 1000);
   markDirty();
   renderStats();
+};
+
+const onIntervalChange = () => {
+  onSettingsInput();
+  $("#intervalInput").value = (state.data.settings.intervalMs / 1000).toFixed(1);
 };
 
 /* ---------- Bookings ---------- */
@@ -515,7 +522,12 @@ const renderBookings = () => {
 
   const rows = state.bookings.filter((booking) => booking.status === state.bookingStatus);
 
-  if (!rows.length) {
+  if (state.bookingsError) {
+    list.append(make("div", { class: "empty empty--error" }, [
+      make("p", { class: "empty-title", text: "Bookings could not load." }),
+      make("p", { class: "empty-note", text: state.bookingsError }),
+    ]));
+  } else if (!rows.length) {
     const label = { pending: "requests", approved: "approved bookings", declined: "declined bookings" }[state.bookingStatus];
     list.append(make("div", { class: "empty" }, [
       make("p", { class: "empty-title", text: `No ${label} yet.` }),
@@ -527,16 +539,22 @@ const renderBookings = () => {
   renderBookingStats();
 };
 
+const isLocalAddress = (address) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(address || location.origin);
+
 const loadBookings = async () => {
   if (!state.adminKey) return;
   setNote("Loading bookings…", "loading");
+  state.bookingsError = "";
   try {
     const response = await fetch(apiUrl("/api/bookings"), {
       headers: { "x-admin-key": state.adminKey },
       cache: "no-store",
     });
     if (response.status === 401) {
-      setNote("The site refused the admin key. Check the key and the site address.", "bad");
+      state.bookings = [];
+      state.bookingsError = "The site refused the admin key. Check the key and the site address.";
+      renderBookings();
+      setNote(state.bookingsError, "bad");
       return;
     }
     if (!response.ok) throw new Error(`The site returned ${response.status}`);
@@ -547,8 +565,11 @@ const loadBookings = async () => {
     setNote(`${counts.pending} new requests, ${counts.approved} approved. Loaded from ${state.apiBase || location.origin}.`, "good");
   } catch (error) {
     state.bookings = [];
+    state.bookingsError = isLocalAddress(state.apiBase)
+      ? `Could not reach the local server (${error.message}). Start it in the project folder with: bun local-server.js`
+      : `Could not reach the site (${error.message}). Check your connection and the site address.`;
     renderBookings();
-    setNote(`Could not load bookings (${error.message}). Check the site address, or start the local server with: bun local-server.js`, "bad");
+    setNote(state.bookingsError, "bad");
   }
 };
 
@@ -728,7 +749,8 @@ const boot = () => {
   $("#textSearch").addEventListener("input", (event) => {
     const query = event.target.value.trim().toLowerCase();
     $$(".field-pair").forEach((row) => {
-      const hit = !query || row.textContent.toLowerCase().includes(query);
+      const values = $$("textarea", row).map((field) => field.value).join(" ");
+      const hit = !query || `${row.textContent} ${values}`.toLowerCase().includes(query);
       row.classList.toggle("is-hidden", !hit);
     });
     $$(".group").forEach((group) => {
@@ -745,6 +767,7 @@ const boot = () => {
   $("#imageGrid").addEventListener("input", onImageInput);
   $("#slideshowOn").addEventListener("change", onSettingsInput);
   $("#intervalInput").addEventListener("input", onSettingsInput);
+  $("#intervalInput").addEventListener("change", onIntervalChange);
 
   window.addEventListener("beforeunload", (event) => {
     if (!state.dirty) return;

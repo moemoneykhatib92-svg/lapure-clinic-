@@ -521,6 +521,9 @@ textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outlin
 }
 .empty-title { font-family: var(--serif); font-size: 1.4rem; color: var(--ink); margin: 0 0 4px; }
 .empty-note { font-size: 0.84rem; color: var(--ink-mute); margin: 0; }
+.empty--error { border-style: solid; border-color: rgba(161, 70, 52, 0.35); background: #fbf3f0; }
+.empty--error .empty-title { color: #8a3a2b; }
+.empty--error .empty-note { color: #8a3a2b; }
 .btn:disabled { opacity: 0.55; cursor: default; }
 
 @media (max-width: 880px) {
