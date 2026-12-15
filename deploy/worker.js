@@ -1,0 +1,175 @@
+// LaPure — serves the static site and the booking API (D1).
+// The admin key comes from the Worker secret ADMIN_KEY. Never put it in code.
+
+const STATUSES = new Set(["pending", "approved", "declined"]);
+const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
+
+let schemaReady = false;
+
+const json = (body, status = 200, headers = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...headers,
+    },
+  });
+
+const corsHeaders = (request) => ({
+  "access-control-allow-origin": request.headers.get("origin") || "*",
+  "access-control-allow-headers": "content-type, x-admin-key",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-max-age": "86400",
+  vary: "Origin",
+});
+
+const ensureSchema = async (env) => {
+  if (schemaReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS bookings (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      email TEXT NOT NULL,
+      interest TEXT,
+      message TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      note TEXT,
+      decided_at TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS bookings_status_idx ON bookings (status, created_at)`
+  ).run();
+  schemaReady = true;
+};
+
+const clean = (value, max) =>
+  typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
+
+const adminOk = (request, env) => {
+  const key = request.headers.get("x-admin-key") || "";
+  const expected = env.ADMIN_KEY || "";
+  if (!key || !expected) return false;
+  return key === expected;
+};
+
+const toBooking = (row) => ({
+  id: row.id,
+  createdAt: row.created_at,
+  name: row.name,
+  phone: row.phone,
+  email: row.email,
+  interest: row.interest || "",
+  message: row.message || "",
+  status: row.status,
+  note: row.note || "",
+  decidedAt: row.decided_at || "",
+});
+
+const readJson = async (request) => {
+  try {
+    return await request.json();
+  } catch (error) {
+    return null;
+  }
+};
+
+const createBooking = async (request, env, headers) => {
+  const body = await readJson(request);
+  if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400, headers);
+
+  const booking = {
+    name: clean(body.name, MAX.name),
+    phone: clean(body.phone, MAX.phone),
+    email: clean(body.email, MAX.email),
+    interest: clean(body.interest, MAX.interest),
+    message: clean(body.message, MAX.message),
+  };
+
+  if (booking.name.length < 2 || booking.phone.length < 5 || !isEmail(booking.email)) {
+    return json({ error: "Check the name, phone and email." }, 400, headers);
+  }
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO bookings (id, created_at, name, phone, email, interest, message, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`
+  )
+    .bind(id, createdAt, booking.name, booking.phone, booking.email, booking.interest, booking.message)
+    .run();
+
+  return json({ ok: true, id }, 201, headers);
+};
+
+const listBookings = async (env, headers) => {
+  const result = await env.DB.prepare(`SELECT * FROM bookings ORDER BY created_at DESC LIMIT 500`).all();
+  const rows = (result.results || []).map(toBooking);
+  return json({ bookings: rows }, 200, headers);
+};
+
+const setStatus = async (request, env, headers) => {
+  const body = await readJson(request);
+  const id = clean(body && body.id, 80);
+  const status = clean(body && body.status, 20);
+  const note = clean(body && body.note, MAX.note);
+  if (!id || !STATUSES.has(status)) return json({ error: "Bad request" }, 400, headers);
+
+  const decidedAt = status === "pending" ? "" : new Date().toISOString();
+  await env.DB.prepare(`UPDATE bookings SET status = ?, note = ?, decided_at = ? WHERE id = ?`)
+    .bind(status, note, decidedAt, id)
+    .run();
+  return json({ ok: true }, 200, headers);
+};
+
+const deleteBooking = async (request, env, headers) => {
+  const body = await readJson(request);
+  const id = clean(body && body.id, 80);
+  if (!id) return json({ error: "Bad request" }, 400, headers);
+  await env.DB.prepare(`DELETE FROM bookings WHERE id = ?`).bind(id).run();
+  return json({ ok: true }, 200, headers);
+};
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+
+    const headers = corsHeaders(request);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+    try {
+      await ensureSchema(env);
+    } catch (error) {
+      return json({ error: "Storage is not ready." }, 503, headers);
+    }
+
+    const path = url.pathname;
+    const admin = adminOk(request, env);
+
+    if (path === "/api/bookings" && request.method === "POST") {
+      return createBooking(request, env, headers);
+    }
+
+    if (!admin) return json({ error: "Wrong admin key." }, 401, headers);
+
+    if (path === "/api/bookings" && request.method === "GET") {
+      return listBookings(env, headers);
+    }
+
+    if (path === "/api/bookings/status" && request.method === "POST") {
+      return setStatus(request, env, headers);
+    }
+
+    if (path === "/api/bookings/delete" && request.method === "POST") {
+      return deleteBooking(request, env, headers);
+    }
+
+    return json({ error: "Not found" }, 404, headers);
+  },
+};

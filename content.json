@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-13T13:41:31.411Z",
+  "settings": {
+    "slideshow": true,
+    "intervalMs": 60000
+  },
+  "texts": {
+    "topbar.info": {
+      "en": "Amman, Jordan &nbsp;·&nbsp; Sat–Thu &nbsp;·&nbsp; <a href=\"tel:+96265922459\">+962 6 592 2459</a> &nbsp;·&nbsp; <a href=\"tel:+962775060100\">+962 77 506 0100</a>",
+      "ar": "عمّان، الأردن &nbsp;·&nbsp; السبت–الخميس &nbsp;·&nbsp; <a href=\"tel:+96265922459\">+962 6 592 2459</a> &nbsp;·&nbsp; <a href=\"tel:+962775060100\">+962 77 506 0100</a>"
+    },
+    "brand.sub": {
+      "en": "Medical Clinic",
+      "ar": "عيادة طبية"
+    },
+    "nav.treatments": {
+      "en": "Treatments",
+      "ar": "العلاجات"
+    },
+    "nav.approach": {
+      "en": "Our approach",
+      "ar": "نهجنا"
+    },
+    "nav.team": {
+      "en": "Clinicians",
+      "ar": "الأطباء"
+    },
+    "nav.gallery": {
+      "en": "Gallery",
+      "ar": "معرض الصور"
+    },
+    "nav.contact": {
+      "en": "Contact",
+      "ar": "تواصل معنا"
+    },
+    "nav.book": {
+      "en": "Book a consultation",
+      "ar": "احجز استشارة"
+    },
+    "social.eyebrow": {
+      "en": "On social",
+      "ar": "على وسائل التواصل"
+    },
+    "social.title": {
+      "en": "The clinic,<br />day to day.",
+      "ar": "العيادة،<br />يومًا بيوم."
+    },
+    "social.note": {
+      "en": "Recent work, results and behind-the-scenes from our Instagram and Facebook pages.",
+      "ar": "أحدث الأعمال والنتائج وكواليس العمل من صفحتينا على إنستغرام وفيسبوك."
+    },
+    "social.follow": {
+      "en": "Follow <strong>@la.pureclinic</strong> for daily results, offers and aftercare.",
+      "ar": "تابع <strong>@la.pureclinic</strong> للنتائج اليومية والعروض ونصائح ما بعد العلاج."
+    },
+    "social.ig": {
+      "en": "Instagram",
+      "ar": "إنستغرام"
+    },
+    "social.fb": {
+      "en": "Facebook",
+      "ar": "فيسبوك"
+    },
+    "social.waBook": {
+      "en": "Book your appointment",
+      "ar": "احجز موعدك"
+    },
+    "hero.eyebrow": {
+      "en": "Aesthetic &amp; skin clinic — est. 2014",
+      "ar": "عيادة تجميل وعناية بالبشرة — تأسست 2014"
+    },
+    "hero.title": {
+      "en": "Skin, refined to<br />its <em>purest</em> form.",
+      "ar": "بشرة مصقولة<br />إلى <em>أنقى</em> صورها."
+    },
+    "hero.lede": {
+      "en": "Doctor-led care for skin that still looks like yours. We take the time to understand your face, your concerns and your pace — then treat only what is needed.",
+      "ar": "رعاية طبية بإشراف طبيب، لبشرة تبقى تشبهك. نمنحك الوقت لفهم ملامحك ومخاوفك وإيقاعك — ثم نعالج ما يحتاج العلاج فقط."
+    },
+    "hero.doctor": {
+      "en": "By <strong>Dr. Moath Alkhatib</strong> &nbsp;·&nbsp; Aesthetic &amp; medical dermatology",
+      "ar": "بقلم <strong>د. معاذ الخطيب</strong> &nbsp;·&nbsp; طب التجميل والجلدية"
+    },
+    "hero.cta1": {
+      "en": "Book a consultation",
+      "ar": "احجز استشارة"
+    },
+    "hero.cta2": {
+      "en": "Explore treatments",
+      "ar": "استكشف العلاجات"
+    },
+    "hero.stat1": {
+      "en": "Years of practice",
+      "ar": "سنوات الخبرة"
+    },
+    "hero.stat2": {
+      "en": "Consultant-led",
+      "ar": "أطباء استشاريون"
+    },
+    "hero.stat3": {
+      "en": "Patient rating",
+      "ar": "تقييم المرضى"
+    },
+    "hero.figcaption": {
+      "en": "Black Stone Complex, Amman",
+      "ar": "مجمع الحجر الأسود، عمّان"
+    },
+    "values.1.title": {
+      "en": "Consultant-led",
+      "ar": "بإشراف طبي"
+    },
+    "values.1.text": {
+      "en": "Every plan is designed and delivered by a licensed doctor.",
+      "ar": "كل خطة يُعدّها وينفّذها طبيب مرخّص."
+    },
+    "values.2.title": {
+      "en": "Natural by design",
+      "ar": "طبيعي بالتصميم"
+    },
+    "values.2.text": {
+      "en": "Results you can see, never results people can point to.",
+      "ar": "نتائج ملحوظة، لكن لا أحد يستطيع أن يشير إليها."
+    },
+    "values.3.title": {
+      "en": "Unhurried",
+      "ar": "بلا استعجال"
+    },
+    "values.3.text": {
+      "en": "Forty-five minute first consultations. No upsell, no pressure.",
+      "ar": "استشارة أولى مدتها خمس وأربعون دقيقة. بلا ضغط وبلا بيع إضافي."
+    },
+    "values.4.title": {
+      "en": "Discreet",
+      "ar": "بسرّية تامة"
+    },
+    "values.4.text": {
+      "en": "Private rooms, private records, and a discretion-first ethos.",
+      "ar": "غرف خاصة، وسجلات خاصة، ونهج يضع الخصوصية أولًا."
+    },
+    "treat.eyebrow": {
+      "en": "Treatments",
+      "ar": "العلاجات"
+    },
+    "treat.title": {
+      "en": "A short list, done<br />exceptionally well.",
+      "ar": "قائمة قصيرة،<br />منفّذة بإتقان."
+    },
+    "treat.note": {
+      "en": "We deliberately keep our menu small. Each treatment is chosen because it works, not because it sells.",
+      "ar": "نُبقي قائمتنا قصيرة عن قصد. كل علاج موجود لأنه فعّال، لا لأنه يُباع."
+    },
+    "treat.c1.title": {
+      "en": "Skin health &amp; facials",
+      "ar": "صحة البشرة والجلسات"
+    },
+    "treat.c1.text": {
+      "en": "Medical facials, peels and bespoke home routines built around your barrier, not the latest trend.",
+      "ar": "جلسات تنظيف طبية وتقشير وروتين منزلي مصمّم حول حاجز بشرتك، لا حول آخر صيحة."
+    },
+    "treat.c1.meta": {
+      "en": "From JD 120 &nbsp;·&nbsp; 45–75 min",
+      "ar": "من 120 د.أ &nbsp;·&nbsp; 45–75 دقيقة"
+    },
+    "treat.c2.title": {
+      "en": "Injectables &amp; contouring",
+      "ar": "الحقن وتحديد الملامح"
+    },
+    "treat.c2.text": {
+      "en": "Anti-wrinkle prescriptions and dermal filler placed conservatively, with anatomy first and subtlety always.",
+      "ar": "وصفات مضادّة للتجاعيد وفيلر جلدي يُحقن بتحفّظ، بأولوية للتشريح ودائمًا للنعومة."
+    },
+    "treat.c2.meta": {
+      "en": "From JD 280 &nbsp;·&nbsp; 30–60 min",
+      "ar": "من 280 د.أ &nbsp;·&nbsp; 30–60 دقيقة"
+    },
+    "treat.c3.title": {
+      "en": "Laser &amp; resurfacing",
+      "ar": "الليزر وتجديد البشرة"
+    },
+    "treat.c3.text": {
+      "en": "Pigmentation, redness and texture addressed with medical-grade lasers and a staged, safe protocol.",
+      "ar": "التصبغات والاحمرار وملمس البشرة تُعالج بأجهزة ليزر طبية وبروتوكول آمن على مراحل."
+    },
+    "treat.c3.meta": {
+      "en": "From JD 340 &nbsp;·&nbsp; 45–90 min",
+      "ar": "من 340 د.أ &nbsp;·&nbsp; 45–90 دقيقة"
+    },
+    "treat.also": {
+      "en": "Also available",
+      "ar": "متوفّر أيضًا"
+    },
+    "treat.l1": {
+      "en": "<span>Acne &amp; rosacea programmes</span><span>from JD 150</span>",
+      "ar": "<span>برامج حب الشباب والوردية</span><span>من 150 د.أ</span>"
+    },
+    "treat.l2": {
+      "en": "<span>Skin brightening &amp; melasma</span><span>from JD 180</span>",
+      "ar": "<span>تفتيح البشرة والكلف</span><span>من 180 د.أ</span>"
+    },
+    "treat.l3": {
+      "en": "<span>Microneedling with radiofrequency</span><span>from JD 420</span>",
+      "ar": "<span>الميكرونيدلينغ بالترددات الراديوية</span><span>من 420 د.أ</span>"
+    },
+    "treat.l4": {
+      "en": "<span>Scar &amp; stretch mark revision</span><span>from JD 320</span>",
+      "ar": "<span>تجديد الندبات وآثار التمدد</span><span>من 320 د.أ</span>"
+    },
+    "treat.l5": {
+      "en": "<span>Prescription skincare review</span><span>JD 95</span>",
+      "ar": "<span>مراجعة روتين العناية الموصوف</span><span>95 د.أ</span>"
+    },
+    "treat.l6": {
+      "en": "<span>Menopause skin consultation</span><span>JD 150</span>",
+      "ar": "<span>استشارة بشرة ما بعد انقطاع الطمث</span><span>150 د.أ</span>"
+    },
+    "book.eyebrow": {
+      "en": "Consultations",
+      "ar": "الاستشارات"
+    },
+    "book.title": {
+      "en": "Let’s begin with<br />a conversation.",
+      "ar": "لنبدأ<br />بحوار."
+    },
+    "book.lede": {
+      "en": "First consultations are 45 minutes with a doctor, JD 95, redeemable against any treatment booked within 30 days.",
+      "ar": "الاستشارة الأولى 45 دقيقة مع طبيب، 95 د.أ، تُحتسب من قيمة أي علاج تحجزه خلال 30 يومًا."
+    },
+    "book.visit": {
+      "en": "Visit",
+      "ar": "الزيارة"
+    },
+    "book.visit.text": {
+      "en": "Black Stone Complex, 101<br />Amman, Jordan",
+      "ar": "مجمع الحجر الأسود، 101<br />عمّان، الأردن"
+    },
+    "book.hours": {
+      "en": "Hours",
+      "ar": "ساعات العمل"
+    },
+    "book.hours.text": {
+      "en": "Saturday–Thursday &nbsp;10:00–19:00<br />Friday &nbsp;Closed",
+      "ar": "السبت–الخميس &nbsp;10:00–19:00<br />الجمعة &nbsp;مغلق"
+    },
+    "book.contact": {
+      "en": "Contact",
+      "ar": "التواصل"
+    },
+    "book.wa": {
+      "en": "WhatsApp: +962 77 506 0100",
+      "ar": "واتساب: ‎+962 77 506 0100‎"
+    },
+    "form.title": {
+      "en": "Request an appointment",
+      "ar": "اطلب موعدًا"
+    },
+    "form.name": {
+      "en": "Full name",
+      "ar": "الاسم الكامل"
+    },
+    "form.phone": {
+      "en": "Phone",
+      "ar": "الهاتف"
+    },
+    "form.email": {
+      "en": "Email",
+      "ar": "البريد الإلكتروني"
+    },
+    "form.interest": {
+      "en": "I’m interested in",
+      "ar": "أرغب في"
+    },
+    "form.opt1": {
+      "en": "A first consultation",
+      "ar": "استشارة أولى"
+    },
+    "form.opt2": {
+      "en": "Skin health &amp; facials",
+      "ar": "صحة البشرة والجلسات"
+    },
+    "form.opt3": {
+      "en": "Injectables &amp; contouring",
+      "ar": "الحقن وتحديد الملامح"
+    },
+    "form.opt4": {
+      "en": "Laser &amp; resurfacing",
+      "ar": "الليزر وتجديد البشرة"
+    },
+    "form.opt5": {
+      "en": "Acne &amp; rosacea programme",
+      "ar": "برنامج حب الشباب والوردية"
+    },
+    "form.opt6": {
+      "en": "Something else",
+      "ar": "شيء آخر"
+    },
+    "form.messageLabel": {
+      "en": "Anything we should know?",
+      "ar": "هل هناك ما يجب أن نعرفه؟"
+    },
+    "form.optional": {
+      "en": "(optional)",
+      "ar": "(اختياري)"
+    },
+    "form.submit": {
+      "en": "Request appointment",
+      "ar": "اطلب الموعد"
+    },
+    "form.note": {
+      "en": "We reply within one working day. Your details are never shared.",
+      "ar": "نرد خلال يوم عمل واحد. بياناتك لا تُشارك مع أي جهة."
+    },
+    "form.altLead": {
+      "en": "Prefer to write?",
+      "ar": "تفضّل أن تكتب؟"
+    },
+    "form.altLink": {
+      "en": "Book your appointment on WhatsApp",
+      "ar": "احجز موعدك على واتساب"
+    },
+    "approach.eyebrow": {
+      "en": "Our approach",
+      "ar": "نهجنا"
+    },
+    "approach.title": {
+      "en": "Less intervention.<br />More intention.",
+      "ar": "تدخّل أقل.<br />وعي أكبر."
+    },
+    "approach.lede": {
+      "en": "Most skin does not need more products or stronger treatments. It needs an accurate diagnosis and someone who will say no. That is the whole of our philosophy.",
+      "ar": "معظم البشرات لا تحتاج منتجات أكثر أو علاجات أقوى. تحتاج تشخيصًا دقيقًا وشخصًا يقول «لا». هذه فلسفتنا كاملة."
+    },
+    "approach.s1.title": {
+      "en": "Listen first",
+      "ar": "نستمع أولًا"
+    },
+    "approach.s1.text": {
+      "en": "A full consultation covers history, medication, lifestyle and what you actually want to see in the mirror.",
+      "ar": "استشارة كاملة تشمل التاريخ الصحي والأدوية ونمط الحياة وما ترغب فعلًا برؤيته في المرآة."
+    },
+    "approach.s2.title": {
+      "en": "Diagnose properly",
+      "ar": "تشخيص دقيق"
+    },
+    "approach.s2.text": {
+      "en": "Clinical assessment, and where useful, Visia imaging and patch testing before anything begins.",
+      "ar": "تقييم سريري، وعند الحاجة تصوير فيزيا واختبار حساسية قبل البدء بأي إجراء."
+    },
+    "approach.s3.title": {
+      "en": "Treat in stages",
+      "ar": "علاج على مراحل"
+    },
+    "approach.s3.text": {
+      "en": "A written plan with realistic timelines and honest costs — reviewed at every visit.",
+      "ar": "خطة مكتوبة بجدول زمني واقعي وتكلفة صادقة — تُراجع في كل زيارة."
+    },
+    "approach.link": {
+      "en": "Start with a consultation",
+      "ar": "ابدأ باستشارة"
+    },
+    "team.eyebrow": {
+      "en": "Clinicians",
+      "ar": "طبيبك"
+    },
+    "team.title": {
+      "en": "The people who will<br />be treating you.",
+      "ar": "طبيب واحد،<br />من الزيارة الأولى."
+    },
+    "team.p1.name": {
+      "en": "Dr. Moath Alkhatib",
+      "ar": "د. معاذ الخطيب"
+    },
+    "team.p1.role": {
+      "en": "Founder &amp; Medical Director · Aesthetic Medicine",
+      "ar": "المؤسس والمدير الطبي · طب التجميل"
+    },
+    "team.p1.text": {
+      "en": "LaPure is built around one doctor’s practice: every consultation, every plan and every treatment is carried out by Dr. Alkhatib himself, so nothing is lost between visits.",
+      "ar": "تقوم LaPure على ممارسة طبيب واحد: كل استشارة وكل خطة وكل علاج ينفّذها د. الخطيب بنفسه، فلا يضيع شيء بين الزيارات."
+    },
+    "team.p1.meta": {
+      "en": "MBBS · Aesthetic medicine &amp; dermatology",
+      "ar": "بكالوريوس طب · طب التجميل والجلدية"
+    },
+    "team.cta": {
+      "en": "Book your appointment",
+      "ar": "احجز موعدك"
+    },
+    "reviews.eyebrow": {
+      "en": "Google reviews",
+      "ar": "تقييمات جوجل"
+    },
+    "reviews.title": {
+      "en": "What patients say<br />on <em>Google</em>.",
+      "ar": "ماذا يقول المرضى<br />على <em>جوجل</em>."
+    },
+    "reviews.count": {
+      "en": "25 reviews on Google",
+      "ar": "25 تقييمًا على جوجل"
+    },
+    "reviews.cta": {
+      "en": "Read all reviews",
+      "ar": "اقرأ كل التقييمات"
+    },
+    "reviews.write": {
+      "en": "Write a review",
+      "ar": "اكتب تقييمًا"
+    },
+    "reviews.q1": {
+      "en": "“I honestly couldn’t be happier with the results. Dr. Moath Al-Khatib is an exceptional doctor and truly a master of his work. From the very first consultation, he was professional, knowledgeable, honest, and made me feel completely confident that I was in the right hands…”",
+      "ar": "«لا أستطيع أن أكون أكثر سعادة بالنتيجة. الدكتور معاذ الخطيب طبيب استثنائي ومتمكّن من عمله. من أول استشارة كان مهنيًا وواضحًا وصادقًا، وجعلني أثق تمامًا أنني في الأيدي الصحيحة…»"
+    },
+    "reviews.q1.by": {
+      "en": "azzam haba <span>· Google review</span>",
+      "ar": "عزام هبا <span>· تقييم على جوجل</span>"
+    },
+    "reviews.q2": {
+      "en": "“Had such a lovely experience! The doctor was professional and very attentive. The clinic itself is absolutely beautiful, spotless, and has such a welcoming atmosphere. Everyone working there was incredibly friendly and welcoming. I genuinely loved my experience and will definitely be coming back. Highly recommend!”",
+      "ar": "«تجربة رائعة! الطبيب مهني ومنتبه جدًا. العيادة جميلة جدًا ونظيفة وجوّها مرحّب. كل من يعمل فيها لطيف ومرحّب. أحببت تجربتي وسأعود بالتأكيد. أنصح بها بشدة!»"
+    },
+    "reviews.q2.by": {
+      "en": "Zain Dabbas <span>· Google review</span>",
+      "ar": "زين دبّاس <span>· تقييم على جوجل</span>"
+    },
+    "reviews.q3": {
+      "en": "“One of the best experiences I’ve had with a doctor. What truly touched me wasn’t just the consultation itself, but the honesty and integrity behind it…”",
+      "ar": "«من أفضل التجارب التي مررت بها مع طبيب. ما لمسني حقًا لم يكن الاستشارة نفسها فقط، بل الصدق والنزاهة وراءها…»"
+    },
+    "reviews.q3.by": {
+      "en": "Nowwar Nahar <span>· Google review</span>",
+      "ar": "نوّار نهار <span>· تقييم على جوجل</span>"
+    },
+    "reviews.note": {
+      "en": "Reviews shown as published on Google. The rating and review count change on Google, not on this page.",
+      "ar": "التقييمات معروضة كما نُشرت على جوجل. يتغيّر التقييم وعدده على جوجل، لا على هذه الصفحة."
+    },
+    "contact.eyebrow": {
+      "en": "Contact us",
+      "ar": "تواصل معنا"
+    },
+    "contact.title": {
+      "en": "Come and see us.",
+      "ar": "تعال لزيارتنا."
+    },
+    "contact.waTitle": {
+      "en": "Contact us on WhatsApp",
+      "ar": "تواصل معنا على واتساب"
+    },
+    "contact.waText": {
+      "en": "Message the clinic on +962 77 506 0100. During opening hours we usually reply within minutes.",
+      "ar": "راسل العيادة على ‎+962 77 506 0100‎. خلال ساعات العمل نرد عادة خلال دقائق."
+    },
+    "contact.waChat": {
+      "en": "Chat on WhatsApp",
+      "ar": "محادثة على واتساب"
+    },
+    "contact.waBook": {
+      "en": "Book your appointment",
+      "ar": "احجز موعدك"
+    },
+    "contact.visit": {
+      "en": "Visit",
+      "ar": "الزيارة"
+    },
+    "contact.visit.text": {
+      "en": "Black Stone Complex, 101<br />Amman, Jordan",
+      "ar": "مجمع الحجر الأسود، 101<br />عمّان، الأردن"
+    },
+    "contact.maps": {
+      "en": "Open in maps",
+      "ar": "افتح في الخرائط"
+    },
+    "contact.call": {
+      "en": "Call us",
+      "ar": "اتصل بنا"
+    },
+    "contact.callNote": {
+      "en": "Saturday–Thursday, 10:00–19:00",
+      "ar": "السبت–الخميس، 10:00–19:00"
+    },
+    "contact.email": {
+      "en": "Email",
+      "ar": "البريد الإلكتروني"
+    },
+    "contact.emailNote": {
+      "en": "We reply within one working day.",
+      "ar": "نرد خلال يوم عمل واحد."
+    },
+    "contact.follow": {
+      "en": "Follow us",
+      "ar": "تابعنا"
+    },
+    "contact.igMeta": {
+      "en": "@la.pureclinic · 24.7K followers",
+      "ar": "@la.pureclinic · 24.7 ألف متابع"
+    },
+    "contact.fbMeta": {
+      "en": "LaPure clinic · 6K followers",
+      "ar": "LaPure clinic · 6 آلاف متابع"
+    },
+    "footer.address": {
+      "en": "Aesthetic &amp; skin clinic<br />Black Stone Complex, 101<br />Amman, Jordan",
+      "ar": "عيادة تجميل وعناية بالبشرة<br />مجمع الحجر الأسود، 101<br />عمّان، الأردن"
+    },
+    "nav.consultations": {
+      "en": "Consultations",
+      "ar": "الاستشارات"
+    },
+    "footer.legal": {
+      "en": "Licensed medical clinic · Dr. Moath Alkhatib",
+      "ar": "عيادة مرخّصة · د. معاذ الخطيب"
+    },
+    "footer.rights": {
+      "en": "All rights reserved.",
+      "ar": "جميع الحقوق محفوظة."
+    },
+    "footer.bottom": {
+      "en": "Individual results vary. All treatments are subject to consultation and clinical suitability.",
+      "ar": "النتائج تختلف من شخص لآخر. جميع العلاجات تخضع للاستشارة ومدى ملاءمتها طبيًا."
+    }
+  },
+  "photos": [
+    {
+      "src": "images/social/ig-1.jpg",
+      "pos": "50% 25%",
+      "alt": "A LaPure post about hair loss and Exosome treatment"
+    },
+    {
+      "src": "images/social/ig-5.jpg",
+      "pos": "50% 50%",
+      "alt": "A defined cupid's bow after lip enhancement at LaPure"
+    },
+    {
+      "src": "images/social/ig-6.jpg",
+      "pos": "50% 50%",
+      "alt": "Acne scarring assessment chart from a LaPure skin consultation"
+    },
+    {
+      "src": "images/social/ig-7.jpg",
+      "pos": "50% 50%",
+      "alt": "Hydrated, balanced lip volume after filler at LaPure"
+    },
+    {
+      "src": "images/social/ig-11.jpg",
+      "pos": "50% 45%",
+      "alt": "A client with a brightening facial mask at LaPure"
+    },
+    {
+      "src": "images/social/fb-1.jpg",
+      "pos": "50% 35%",
+      "alt": "Facebook: LaPure post about hair loss and Exosome treatment"
+    },
+    {
+      "src": "images/social/fb-2.jpg",
+      "pos": "50% 50%",
+      "alt": "Facebook: LaPure Cristal Pro post about stubborn fat"
+    },
+    {
+      "src": "images/social/fb-3.jpg",
+      "pos": "50% 40%",
+      "alt": "Facebook: LaPure Fraz Pro before and after acne scarring"
+    },
+    {
+      "src": "images/social/fb-4.jpg",
+      "pos": "50% 30%",
+      "alt": "Facebook: LaPure post on fractional laser and skin concerns"
+    },
+    {
+      "src": "images/social/fb-5.jpg",
+      "pos": "50% 50%",
+      "alt": "Facebook: LaPure Cristal Pro post about targeted fat"
+    },
+    {
+      "src": "images/social/fb-6.jpg",
+      "pos": "50% 45%",
+      "alt": "Facebook: LaPure before and after of cheek skin texture"
+    },
+    {
+      "src": "images/social/fb-7.jpg",
+      "pos": "50% 50%",
+      "alt": "Facebook: LaPure HIFU post about non-surgical skin tightening"
+    },
+    {
+      "src": "images/social/fb-8.jpg",
+      "pos": "50% 50%",
+      "alt": "Facebook: LaPure Fraz Pro laser post and treatment photos"
+    }
+  ],
+  "images": {
+    "hero": "images/hero.jpg",
+    "skin": "images/skin.jpg",
+    "injectables": "images/injectables.jpg",
+    "laser": "images/laser.jpg",
+    "reception": "images/reception.jpg",
+    "doctor": "images/doctor-moath.jpg"
+  }
+}

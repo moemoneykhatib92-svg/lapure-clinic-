@@ -1,3 +1,6 @@
 .freebuff/
-deploy/
+.cloud-attachments/
+deploy/public/
+deploy/local-bookings.json
+deploy/.admin-key
 .DS_Store

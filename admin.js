@@ -1,0 +1,766 @@
+// LaPure — admin panel for content.json
+// The admin key is checked by the booking service. It is never stored in this file.
+
+const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
+
+const PANEL_TITLES = {
+  dashboard: "Dashboard",
+  bookings: "Bookings",
+  text: "Text",
+  photos: "Social photos",
+  images: "Page images",
+  settings: "Settings",
+};
+
+const GROUP_LABELS = {
+  topbar: "Top bar",
+  brand: "Brand",
+  nav: "Navigation",
+  social: "Social band",
+  hero: "Hero",
+  values: "Why patients choose us",
+  treat: "Treatments",
+  book: "Booking and hours",
+  form: "Appointment form",
+  approach: "Our approach",
+  team: "Clinicians",
+  reviews: "Google reviews",
+  contact: "Contact",
+  footer: "Footer",
+};
+
+const TOKEN_LABELS = {
+  title: "Title",
+  text: "Text",
+  meta: "Details",
+  note: "Note",
+  eyebrow: "Eyebrow",
+  lede: "Intro",
+  cta: "Button",
+  name: "Name",
+  role: "Role",
+  by: "Attribution",
+  count: "Count",
+  write: "Write button",
+  follow: "Follow line",
+  wa: "WhatsApp",
+  ig: "Instagram",
+  fb: "Facebook",
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname) || location.protocol === "file:";
+
+let savedApiBase = "";
+try {
+  savedApiBase = localStorage.getItem("lapure-api") || "";
+} catch (error) {
+  savedApiBase = "";
+}
+
+const state = {
+  data: null,
+  original: null,
+  dirty: false,
+  fileHandle: null,
+  adminKey: "",
+  apiBase: savedApiBase || (location.protocol === "file:" ? SITE_URL : location.origin),
+  bookings: [],
+  bookingStatus: "pending",
+};
+const statusEl = $("#status");
+
+/* ---------- Helpers ---------- */
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+const setStatus = (text, tone) => {
+  statusEl.textContent = text;
+  statusEl.className = "status" + (tone ? " is-" + tone : "");
+};
+
+const markDirty = () => {
+  if (state.dirty) return;
+  state.dirty = true;
+  setStatus("Unsaved changes", "dirty");
+};
+
+const prettify = (token) => {
+  if (TOKEN_LABELS[token]) return TOKEN_LABELS[token];
+  const match = token.match(/^([a-z]+)(\d+)$/);
+  if (match) {
+    const word = match[1];
+    const names = { c: "Card", l: "Extra", s: "Step", q: "Review", opt: "Option", p: "Person", stat: "Stat", value: "Value" };
+    return (names[word] || word.charAt(0).toUpperCase() + word.slice(1)) + " " + match[2];
+  }
+  return token.charAt(0).toUpperCase() + token.slice(1);
+};
+
+const fieldLabel = (key) => {
+  const parts = key.split(".").slice(1);
+  return parts.length ? parts.map(prettify).join(" · ") : prettify(key);
+};
+
+const make = (tag, props = {}, children = []) => {
+  const el = document.createElement(tag);
+  Object.entries(props).forEach(([name, value]) => {
+    if (name === "class") el.className = value;
+    else if (name === "text") el.textContent = value;
+    else if (name.startsWith("on")) el.addEventListener(name.slice(2), value);
+    else if (value !== undefined && value !== null) el.setAttribute(name, value);
+  });
+  children.forEach((child) => el.append(child));
+  return el;
+};
+
+const rowsForText = (value) => Math.min(6, Math.max(1, Math.ceil(value.length / 46)));
+
+/* ---------- Render ---------- */
+
+const renderStats = () => {
+  const { data } = state;
+  $("#statText").textContent = Object.keys(data.texts).length;
+  $("#statPhotos").textContent = data.photos.length;
+  $("#statSlideshow").textContent = data.settings.slideshow === false ? "Off" : "On";
+  $("#statInterval").textContent = `Changes every ${(data.settings.intervalMs / 1000).toFixed(1)} s`;
+  $("#statUpdated").textContent = data.updatedAt ? new Date(data.updatedAt).toLocaleString() : "Not saved yet";
+};
+
+const renderText = () => {
+  const host = $("#textGroups");
+  host.textContent = "";
+  const groups = new Map();
+
+  Object.entries(state.data.texts).forEach(([key, value]) => {
+    const group = key.split(".")[0];
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push([key, value]);
+  });
+
+  let total = 0;
+  groups.forEach((entries, group) => {
+    const body = make("div", { class: "group-body" });
+
+    entries.forEach(([key, value]) => {
+      total += 1;
+      const en = make("textarea", { rows: rowsForText(value.en), "data-key": key, "data-lang": "en" });
+      en.value = value.en;
+      const ar = make("textarea", { rows: rowsForText(value.ar || ""), "data-key": key, "data-lang": "ar", dir: "rtl" });
+      ar.value = value.ar || "";
+
+      body.append(
+        make("div", { class: "field-pair", "data-key": key }, [
+          make("div", { class: "field-pair-head" }, [
+            make("span", { class: "field-label", text: fieldLabel(key) }),
+            make("span", { class: "field-key", text: key }),
+          ]),
+          make("label", {}, [document.createTextNode("English"), en]),
+          make("label", { dir: "rtl" }, [document.createTextNode("العربية"), ar]),
+        ])
+      );
+    });
+
+    const details = make("details", { class: "group" }, [
+      make("summary", {}, [
+        document.createTextNode(GROUP_LABELS[group] || prettify(group)),
+        make("span", { class: "group-count", text: String(entries.length) }),
+      ]),
+      body,
+    ]);
+    host.append(details);
+  });
+
+  $("#textCount").textContent = `${total} text blocks · ${total * 2} fields`;
+};
+
+const renderPhotos = () => {
+  const grid = $("#photoGrid");
+  grid.textContent = "";
+
+  state.data.photos.forEach((photo, index) => {
+    const img = make("img", { src: photo.src, alt: "" });
+    const srcInput = make("input", { type: "text", "data-index": index, "data-field": "src" });
+    srcInput.value = photo.src;
+    const altInput = make("input", { type: "text", "data-index": index, "data-field": "alt" });
+    altInput.value = photo.alt || "";
+    const posInput = make("input", { type: "text", "data-index": index, "data-field": "pos" });
+    posInput.value = photo.pos || "50% 50%";
+
+    const actions = make("div", { class: "photo-actions" }, [
+      make("button", { type: "button", "data-act": "up", "data-index": index, text: "Up" }),
+      make("button", { type: "button", "data-act": "down", "data-index": index, text: "Down" }),
+      make("button", { type: "button", "data-act": "remove", "data-index": index, text: "Remove" }),
+    ]);
+
+    grid.append(
+      make("article", { class: "photo" }, [
+        make("div", { class: "photo-img" }, [img]),
+        make("div", { class: "photo-body" }, [
+          make("label", {}, [document.createTextNode("File"), srcInput]),
+          make("label", {}, [document.createTextNode("Alt text"), altInput]),
+          make("label", {}, [document.createTextNode("Crop focus"), posInput]),
+          actions,
+        ]),
+      ])
+    );
+  });
+};
+
+const renderImages = () => {
+  const grid = $("#imageGrid");
+  grid.textContent = "";
+
+  Object.entries(state.data.images).forEach(([slot, src]) => {
+    const preview = make("img", { src, alt: "" });
+    const input = make("input", { type: "text", "data-slot": slot });
+    input.value = src;
+    grid.append(
+      make("div", { class: "image-slot" }, [
+        preview,
+        make("label", {}, [document.createTextNode(slot), input]),
+      ])
+    );
+  });
+};
+
+const renderSettings = () => {
+  $("#slideshowOn").checked = state.data.settings.slideshow !== false;
+  $("#intervalInput").value = (state.data.settings.intervalMs / 1000).toFixed(1);
+};
+
+const renderAll = () => {
+  renderStats();
+  renderText();
+  renderPhotos();
+  renderImages();
+  renderSettings();
+};
+/* ---------- Loading ---------- */
+
+const normalise = (raw) => {
+  const data = raw && typeof raw === "object" ? clone(raw) : {};
+  data.texts = data.texts && typeof data.texts === "object" ? data.texts : {};
+  data.photos = Array.isArray(data.photos) ? data.photos : [];
+  data.images = data.images && typeof data.images === "object" ? data.images : {};
+  data.settings = data.settings || {};
+  if (data.settings.slideshow === undefined) data.settings.slideshow = true;
+  const ms = Number(data.settings.intervalMs);
+  data.settings.intervalMs = Number.isFinite(ms) && ms >= 1500 ? ms : 3600;
+  data.version = data.version || 1;
+  return data;
+};
+
+const load = async () => {
+  setStatus("Loading content.json…");
+  try {
+    const response = await fetch("content.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`content.json returned ${response.status}`);
+    state.data = normalise(await response.json());
+    state.original = clone(state.data);
+    state.dirty = false;
+    $("#app").hidden = false;
+    renderAll();
+    setStatus("Loaded content.json", "good");
+  } catch (error) {
+    $("#app").hidden = false;
+    setStatus(`Could not read content.json (${error.message}). Open this panel from a local web server.`, "bad");
+  }
+};
+
+/* ---------- Saving ---------- */
+
+const serialise = () => {
+  state.data.updatedAt = new Date().toISOString();
+  return JSON.stringify(state.data, null, 2) + "\n";
+};
+
+const download = () => {
+  const blob = new Blob([serialise()], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = make("a", { href: url, download: "content.json" });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setStatus("Downloaded content.json — put it in the project folder", "good");
+};
+
+const save = async () => {
+  if (!state.data) return;
+  const json = serialise();
+  try {
+    localStorage.setItem("lapure-content", json);
+  } catch (error) {
+    /* storage may be off — the file is the real copy */
+  }
+
+  if ("showSaveFilePicker" in window) {
+    try {
+      if (!state.fileHandle) {
+        state.fileHandle = await window.showSaveFilePicker({
+          suggestedName: "content.json",
+          types: [{ description: "JSON file", accept: { "application/json": [".json"] } }],
+        });
+      }
+      const writable = await state.fileHandle.createWritable();
+      await writable.write(json);
+      await writable.close();
+      state.dirty = false;
+      renderStats();
+      setStatus("Saved to content.json — deploy the site to publish", "good");
+      return;
+    } catch (error) {
+      if (error && error.name === "AbortError") {
+        setStatus("Save cancelled — changes are still in this browser", "dirty");
+        return;
+      }
+    }
+  }
+
+  download();
+  state.dirty = false;
+  renderStats();
+};
+
+/* ---------- Text edits ---------- */
+
+const onTextInput = (event) => {
+  const field = event.target;
+  const key = field.getAttribute("data-key");
+  if (!key || !state.data) return;
+  const lang = field.getAttribute("data-lang");
+  if (!state.data.texts[key]) state.data.texts[key] = { en: "", ar: "" };
+  state.data.texts[key][lang] = field.value;
+  markDirty();
+};
+
+/* ---------- Photo edits ---------- */
+
+const onPhotoInput = (event) => {
+  const field = event.target;
+  const index = Number(field.getAttribute("data-index"));
+  const name = field.getAttribute("data-field");
+  if (!name || !state.data || Number.isNaN(index)) return;
+  state.data.photos[index][name] = field.value;
+  if (name === "src") {
+    const preview = field.closest(".photo").querySelector("img");
+    preview.src = field.value;
+  }
+  markDirty();
+};
+
+const onPhotoAction = (event) => {
+  const button = event.target.closest("button[data-act]");
+  if (!button) return;
+  const index = Number(button.getAttribute("data-index"));
+  const act = button.getAttribute("data-act");
+  const photos = state.data.photos;
+
+  if (act === "remove") photos.splice(index, 1);
+  if (act === "up" && index > 0) {
+    const swap = photos[index - 1];
+    photos[index - 1] = photos[index];
+    photos[index] = swap;
+  }
+  if (act === "down" && index < photos.length - 1) {
+    const swap = photos[index + 1];
+    photos[index + 1] = photos[index];
+    photos[index] = swap;
+  }
+  markDirty();
+  renderPhotos();
+  renderStats();
+};
+
+const onAddPhoto = (event) => {
+  event.preventDefault();
+  const src = $("#newPhotoSrc").value.trim();
+  if (!src) return;
+  state.data.photos.push({
+    src,
+    alt: $("#newPhotoAlt").value.trim(),
+    pos: $("#newPhotoPos").value.trim() || "50% 50%",
+  });
+  $("#newPhotoSrc").value = "";
+  $("#newPhotoAlt").value = "";
+  $("#newPhotoPos").value = "50% 50%";
+  markDirty();
+  renderPhotos();
+  renderStats();
+};
+
+/* ---------- Image and setting edits ---------- */
+
+const onImageInput = (event) => {
+  const slot = event.target.getAttribute("data-slot");
+  if (!slot || !state.data) return;
+  state.data.images[slot] = event.target.value;
+  event.target.closest(".image-slot").querySelector("img").src = event.target.value;
+  markDirty();
+};
+
+const onSettingsInput = () => {
+  state.data.settings.slideshow = $("#slideshowOn").checked;
+  const seconds = Number($("#intervalInput").value);
+  state.data.settings.intervalMs = Number.isFinite(seconds) ? Math.round(seconds * 1000) : 3600;
+  markDirty();
+  renderStats();
+};
+
+/* ---------- Bookings ---------- */
+
+const apiUrl = (path) => (state.apiBase || location.origin).replace(/\/+$/, "") + path;
+
+const bookingNote = () => $("#bookingsNote");
+
+const bookingCounts = () => {
+  const counts = { pending: 0, approved: 0, declined: 0 };
+  state.bookings.forEach((booking) => {
+    if (counts[booking.status] !== undefined) counts[booking.status] += 1;
+  });
+  return counts;
+};
+
+const renderBookingStats = () => {
+  const counts = bookingCounts();
+  $("#countPending").textContent = counts.pending;
+  $("#countApproved").textContent = counts.approved;
+  $("#countDeclined").textContent = counts.declined;
+  if ($("#statBookings")) $("#statBookings").textContent = counts.pending;
+  if ($("#statApproved")) $("#statApproved").textContent = `${counts.approved} approved in total`;
+};
+
+const STATUS_LABELS = { pending: "New request", approved: "Approved", declined: "Declined" };
+
+const initialsOf = (name) => {
+  const letters = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+  return letters || "?";
+};
+
+const setNote = (text, tone) => {
+  const note = bookingNote();
+  note.textContent = text;
+  note.className = "booking-note" + (tone ? " is-" + tone : "");
+};
+
+const bookingCard = (booking) => {
+  const when = booking.createdAt ? new Date(booking.createdAt).toLocaleString() : "";
+  const actions = [];
+
+  if (booking.status !== "approved") {
+    actions.push(make("button", { type: "button", class: "btn btn-solid", "data-booking": booking.id, "data-next": "approved", text: "Approve" }));
+  }
+  if (booking.status !== "declined") {
+    actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-next": "declined", text: "Decline" }));
+  }
+  if (booking.status !== "pending") {
+    actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-next": "pending", text: "Back to requests" }));
+  }
+  actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-act": "delete", text: "Delete" }));
+
+  const facts = [
+    make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Phone" }),
+      make("a", { href: `tel:${booking.phone.replace(/\s+/g, "")}`, text: booking.phone }),
+    ]),
+    make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Email" }),
+      make("a", { href: `mailto:${booking.email}`, text: booking.email }),
+    ]),
+  ];
+  if (booking.interest) {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Interested in" }),
+      make("span", { text: booking.interest }),
+    ]));
+  }
+
+  const body = [
+    make("div", { class: "booking-head" }, [
+      make("span", { class: "booking-avatar", "aria-hidden": "true", text: initialsOf(booking.name) }),
+      make("div", { class: "booking-who" }, [
+        make("h3", { text: booking.name }),
+        make("p", { class: "booking-when", text: when }),
+      ]),
+      make("span", { class: `badge badge--${booking.status}`, text: STATUS_LABELS[booking.status] || booking.status }),
+    ]),
+    make("div", { class: "booking-facts" }, facts),
+  ];
+
+  if (booking.message) {
+    body.push(make("div", { class: "booking-message" }, [
+      make("span", { class: "booking-message-label", text: "Patient note" }),
+      make("p", { text: booking.message }),
+    ]));
+  }
+  body.push(make("div", { class: "booking-actions" }, actions));
+
+  return make("article", { class: `booking booking--${booking.status}` }, body);
+};
+
+const renderBookings = () => {
+  const list = $("#bookingList");
+  list.textContent = "";
+
+  $$(".tabs .tab").forEach((tab) => {
+    tab.classList.toggle("is-active", tab.getAttribute("data-status") === state.bookingStatus);
+  });
+
+  const rows = state.bookings.filter((booking) => booking.status === state.bookingStatus);
+
+  if (!rows.length) {
+    const label = { pending: "requests", approved: "approved bookings", declined: "declined bookings" }[state.bookingStatus];
+    list.append(make("div", { class: "empty" }, [
+      make("p", { class: "empty-title", text: `No ${label} yet.` }),
+      make("p", { class: "empty-note", text: "Requests sent from the appointment form on the site show here." }),
+    ]));
+  }
+
+  rows.forEach((booking) => list.append(bookingCard(booking)));
+  renderBookingStats();
+};
+
+const loadBookings = async () => {
+  if (!state.adminKey) return;
+  setNote("Loading bookings…", "loading");
+  try {
+    const response = await fetch(apiUrl("/api/bookings"), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (response.status === 401) {
+      setNote("The site refused the admin key. Check the key and the site address.", "bad");
+      return;
+    }
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json();
+    state.bookings = Array.isArray(data.bookings) ? data.bookings : [];
+    renderBookings();
+    const counts = bookingCounts();
+    setNote(`${counts.pending} new requests, ${counts.approved} approved. Loaded from ${state.apiBase || location.origin}.`, "good");
+  } catch (error) {
+    state.bookings = [];
+    renderBookings();
+    setNote(`Could not load bookings (${error.message}). Check the site address, or start the local server with: bun local-server.js`, "bad");
+  }
+};
+
+const changeBooking = async (id, status) => {
+  try {
+    const response = await fetch(apiUrl("/api/bookings/status"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ id, status }),
+    });
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const booking = state.bookings.find((row) => row.id === id);
+    if (booking) {
+      booking.status = status;
+      booking.decidedAt = status === "pending" ? "" : new Date().toISOString();
+    }
+    renderBookings();
+    loadBookings();
+  } catch (error) {
+    setNote(`Could not change that booking (${error.message}).`, "bad");
+  }
+};
+
+const removeBooking = async (id) => {
+  if (!window.confirm("Delete this booking? This cannot be undone.")) return;
+  try {
+    const response = await fetch(apiUrl("/api/bookings/delete"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ id }),
+    });
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    state.bookings = state.bookings.filter((row) => row.id !== id);
+    renderBookings();
+  } catch (error) {
+    setNote(`Could not delete that booking (${error.message}).`, "bad");
+  }
+};
+
+const onBookingAction = (event) => {
+  const button = event.target.closest("button[data-booking]");
+  if (!button) return;
+  const id = button.getAttribute("data-booking");
+  const act = button.getAttribute("data-act");
+  if (act === "delete") return removeBooking(id);
+  const next = button.getAttribute("data-next");
+  if (next) changeBooking(id, next);
+};
+
+const onApiBase = () => {
+  const input = $("#apiBase");
+  state.apiBase = input.value.trim();
+  try {
+    localStorage.setItem("lapure-api", state.apiBase);
+  } catch (error) {
+    /* storage may be off */
+  }
+  loadBookings();
+};
+
+/* ---------- Import, export, reset ---------- */
+
+const onExport = () => {
+  if (state.data) download();
+};
+
+const onImportFile = async (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    const text = await file.text();
+    state.data = normalise(JSON.parse(text));
+    state.dirty = true;
+    renderAll();
+    setStatus("Imported " + file.name + " — press Save to write it", "dirty");
+  } catch (error) {
+    setStatus("That file is not valid JSON", "bad");
+  }
+};
+
+const onReset = () => {
+  if (!state.original) return;
+  state.data = clone(state.original);
+  state.dirty = true;
+  renderAll();
+  setStatus("Reset to the loaded version — press Save to write it", "dirty");
+};
+
+/* ---------- Lock ---------- */
+
+const unlock = () => {
+  $("#lock").hidden = true;
+  $("#app").hidden = false;
+  $("#apiBase").value = state.apiBase;
+  load();
+  loadBookings();
+};
+
+const onUnlock = async (event) => {
+  event.preventDefault();
+  const value = $("#adminKey").value.trim();
+  const error = $("#lockError");
+  const button = $("#lockForm button[type=\"submit\"]");
+  if (!value) return;
+  error.textContent = "";
+  if (button) button.disabled = true;
+
+  let message = "";
+  try {
+    const response = await fetch(apiUrl("/api/bookings"), {
+      headers: { "x-admin-key": value },
+      cache: "no-store",
+    });
+    if (response.status === 401) message = "Wrong key. Try again.";
+    else if (!response.ok) message = `The site returned ${response.status}. Try again later.`;
+  } catch (fetchError) {
+    message = "Could not reach the site. Check your connection, then try again.";
+  }
+  if (button) button.disabled = false;
+
+  if (message) {
+    error.textContent = message;
+    $("#adminKey").select();
+    return;
+  }
+
+  try {
+    sessionStorage.setItem("lapure-admin", "1");
+    sessionStorage.setItem("lapure-admin-key", value);
+  } catch (storageError) {
+    /* session storage may be off */
+  }
+  state.adminKey = value;
+  unlock();
+};
+
+/* ---------- Navigation ---------- */
+
+const showPanel = (name) => {
+  $$(".side-nav button").forEach((button) => {
+    button.classList.toggle("is-active", button.getAttribute("data-panel") === name);
+  });
+  $$(".panel[data-panel]").forEach((panel) => {
+    panel.classList.toggle("is-active", panel.getAttribute("data-panel") === name);
+  });
+  $("#panelTitle").textContent = PANEL_TITLES[name] || "Admin";
+  if (name === "bookings") loadBookings();
+};
+
+/* ---------- Boot ---------- */
+
+const boot = () => {
+  $("#lockForm").addEventListener("submit", onUnlock);
+
+  $$(".side-nav button").forEach((button) => {
+    button.addEventListener("click", () => showPanel(button.getAttribute("data-panel")));
+  });
+
+  $("#saveBtn").addEventListener("click", save);
+  $("#exportBtn").addEventListener("click", onExport);
+  $("#importBtn").addEventListener("click", () => $("#importFile").click());
+  $("#importFile").addEventListener("change", onImportFile);
+  $("#resetBtn").addEventListener("click", onReset);
+
+  $("#reloadBookings").addEventListener("click", loadBookings);
+  $("#apiBase").addEventListener("change", onApiBase);
+  $("#bookingList").addEventListener("click", onBookingAction);
+  $$(".tabs .tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.bookingStatus = tab.getAttribute("data-status");
+      renderBookings();
+    });
+  });
+
+  $("#textGroups").addEventListener("input", onTextInput);
+  $("#textSearch").addEventListener("input", (event) => {
+    const query = event.target.value.trim().toLowerCase();
+    $$(".field-pair").forEach((row) => {
+      const hit = !query || row.textContent.toLowerCase().includes(query);
+      row.classList.toggle("is-hidden", !hit);
+    });
+    $$(".group").forEach((group) => {
+      const visible = $$(".field-pair:not(.is-hidden)", group).length;
+      group.classList.toggle("is-hidden", visible === 0);
+      if (query && visible) group.open = true;
+    });
+  });
+
+  $("#photoGrid").addEventListener("input", onPhotoInput);
+  $("#photoGrid").addEventListener("click", onPhotoAction);
+  $("#addPhotoForm").addEventListener("submit", onAddPhoto);
+
+  $("#imageGrid").addEventListener("input", onImageInput);
+  $("#slideshowOn").addEventListener("change", onSettingsInput);
+  $("#intervalInput").addEventListener("input", onSettingsInput);
+
+  window.addEventListener("beforeunload", (event) => {
+    if (!state.dirty) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  let open = false;
+  try {
+    state.adminKey = sessionStorage.getItem("lapure-admin-key") || "";
+    open = sessionStorage.getItem("lapure-admin") === "1" && Boolean(state.adminKey);
+  } catch (error) {
+    open = false;
+  }
+  if (open) unlock();
+  else $("#adminKey").focus();
+};
+
+boot();

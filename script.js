@@ -191,6 +191,8 @@ const STRINGS = {
     open: "Open menu",
     close: "Close menu",
     error: "Please check the highlighted fields and try again.",
+    sending: "Sending your request…",
+    failed: "We could not send your request. Please call us on +962 77 506 0100, or send it on WhatsApp below.",
     success: (name) =>
       `Thank you, ${name}. Your request has been received — our team will call you within one working day.`,
     switchTo: "العربية",
@@ -202,6 +204,8 @@ const STRINGS = {
     open: "افتح القائمة",
     close: "أغلق القائمة",
     error: "يرجى التحقق من الحقول المحددة والمحاولة مرة أخرى.",
+    sending: "جارٍ إرسال طلبك…",
+    failed: "لم نتمكّن من إرسال طلبك. يرجى الاتصال على ‎+962 77 506 0100‎ أو إرساله عبر واتساب أدناه.",
     success: (name) =>
       `شكرًا ${name}. تم استلام طلبك — وسيتواصل معك فريقنا خلال يوم عمل واحد.`,
     switchTo: "English",
@@ -211,6 +215,15 @@ const STRINGS = {
 
 let lang = "en";
 const strings = () => STRINGS[lang];
+
+// Editable site content, loaded from content.json (saved by admin.html).
+let CONTENT = null;
+const cmsText = (key, fallback) => {
+  const entry = CONTENT && CONTENT.texts ? CONTENT.texts[key] : null;
+  if (!entry) return fallback;
+  const value = lang === "ar" ? entry.ar || entry.en : entry.en;
+  return value || fallback;
+};
 
 const WA_NUMBER = "962775060100";
 const WA_TEXT = {
@@ -248,9 +261,12 @@ const applyLang = (next, persist = true) => {
   const copy = strings();
 
   i18nNodes.forEach(({ el, key, en }) => {
-    const value = lang === "ar" && AR[key] ? AR[key] : en;
-    if (el.tagName === "OPTION") el.textContent = value;
-    else el.innerHTML = value;
+    const value = cmsText(key, lang === "ar" && AR[key] ? AR[key] : en);
+    if (el.tagName === "OPTION") {
+      const holder = document.createElement("textarea");
+      holder.innerHTML = value;
+      el.textContent = holder.value;
+    } else el.innerHTML = value;
   });
 
   applyWaText();
@@ -294,12 +310,31 @@ const IG_PHOTOS = [
   { src: "images/social/ig-5.jpg", pos: "50% 50%", alt: "A defined cupid's bow after lip enhancement at LaPure" },
   { src: "images/social/ig-6.jpg", pos: "50% 50%", alt: "Acne scarring assessment chart from a LaPure skin consultation" },
   { src: "images/social/ig-7.jpg", pos: "50% 50%", alt: "Hydrated, balanced lip volume after filler at LaPure" },
-  { src: "images/social/ig-11.jpg", pos: "50% 45%", alt: "A client with a brightening facial mask at LaPure" }
+  { src: "images/social/ig-11.jpg", pos: "50% 45%", alt: "A client with a brightening facial mask at LaPure" },
+  { src: "images/social/fb-1.jpg", pos: "50% 35%", alt: "Facebook: LaPure post about hair loss and Exosome treatment" },
+  { src: "images/social/fb-2.jpg", pos: "50% 50%", alt: "Facebook: LaPure Cristal Pro post about stubborn fat" },
+  { src: "images/social/fb-3.jpg", pos: "50% 40%", alt: "Facebook: LaPure Fraz Pro before and after acne scarring" },
+  { src: "images/social/fb-4.jpg", pos: "50% 30%", alt: "Facebook: LaPure post on fractional laser and skin concerns" },
+  { src: "images/social/fb-5.jpg", pos: "50% 50%", alt: "Facebook: LaPure Cristal Pro post about targeted fat" },
+  { src: "images/social/fb-6.jpg", pos: "50% 45%", alt: "Facebook: LaPure before and after of cheek skin texture" },
+  { src: "images/social/fb-7.jpg", pos: "50% 50%", alt: "Facebook: LaPure HIFU post about non-surgical skin tightening" },
+  { src: "images/social/fb-8.jpg", pos: "50% 50%", alt: "Facebook: LaPure Fraz Pro laser post and treatment photos" }
 ];
 
 const igTiles = Array.from(document.querySelectorAll("#social .social-tile"));
+let slideshowStarted = false;
 
-if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
+const startSocialSlideshow = () => {
+  if (slideshowStarted || igTiles.length < 2) return;
+  const photos =
+    CONTENT && Array.isArray(CONTENT.photos) && CONTENT.photos.length > 1
+      ? CONTENT.photos
+      : IG_PHOTOS;
+  const settings = (CONTENT && CONTENT.settings) || {};
+  if (settings.slideshow === false) return;
+
+  const intervalMs = Math.max(1500, Number(settings.intervalMs) || 3600);
+  slideshowStarted = true;
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const shown = new Set(
     igTiles.map((tile) => tile.querySelector("img.is-active").getAttribute("src"))
@@ -318,14 +353,20 @@ if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
   };
 
   const nextPhoto = () => {
-    if (!deck.length) deck = shuffle(IG_PHOTOS);
+    if (!deck.length) deck = shuffle(photos);
     let index = deck.findIndex((photo) => !shown.has(photo.src));
     if (index < 0) {
-      deck = shuffle(IG_PHOTOS);
+      deck = shuffle(photos);
       index = deck.findIndex((photo) => !shown.has(photo.src));
     }
     if (index < 0) return null;
     return deck.splice(index, 1)[0];
+  };
+
+  const setTileLink = (tile, photo) => {
+    const onFacebook = photo.src.indexOf("images/social/fb-") === 0;
+    tile.href = onFacebook ? "https://www.facebook.com/La.pureclinic/" : "https://www.instagram.com/la.pureclinic/";
+    tile.setAttribute("aria-label", onFacebook ? "LaPure on Facebook" : "LaPure on Instagram");
   };
 
   const changeTile = (tile) => {
@@ -342,11 +383,14 @@ if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
       if (revealed) return;
       revealed = true;
       back.classList.add("is-active");
+      back.setAttribute("aria-hidden", "false");
       current.classList.remove("is-active");
+      current.setAttribute("aria-hidden", "true");
       shown.delete(current.getAttribute("src"));
       shown.add(photo.src);
       current.removeAttribute("src");
       current.removeAttribute("alt");
+      setTileLink(tile, photo);
       tile.dataset.busy = "0";
     };
 
@@ -377,16 +421,16 @@ if (igTiles.length > 1 && IG_PHOTOS.length > 1) {
     setInterval(() => {
       if (document.hidden || !inView) return;
       changeTile(igTiles[Math.floor(Math.random() * igTiles.length)]);
-    }, 3600);
+    }, intervalMs);
 
     setTimeout(() => {
-      IG_PHOTOS.forEach((photo) => {
+      photos.forEach((photo) => {
         const preload = new Image();
         preload.src = photo.src;
       });
     }, 2500);
   }
-}
+};
 
 /* ---------- Reveal on scroll ---------- */
 
@@ -410,13 +454,13 @@ if ("IntersectionObserver" in window) {
   revealTargets.forEach((el) => observer.observe(el));
 }
 
-/* ---------- Appointment request — client-side confirmation only ---------- */
+/* ---------- Appointment request — sent to the booking API ---------- */
 
 const form = document.getElementById("bookingForm");
 const note = document.getElementById("formNote");
 
 if (form) {
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const required = ["name", "phone", "email"];
@@ -438,11 +482,67 @@ if (form) {
       return;
     }
 
-    const name = document.getElementById("name").value.trim().split(" ")[0];
-    note.textContent = strings().success(name);
+    const payload = {
+      name: document.getElementById("name").value.trim(),
+      phone: document.getElementById("phone").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      interest: document.getElementById("interest").value,
+      message: document.getElementById("message").value.trim(),
+    };
+
+    const button = form.querySelector('button[type="submit"]');
+    note.textContent = strings().sending;
+    note.classList.remove("is-success");
+    if (button) button.disabled = true;
+
+    let sent = false;
+    try {
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      sent = response.ok;
+    } catch (error) {
+      sent = false;
+    }
+
+    if (button) button.disabled = false;
+
+    if (!sent) {
+      note.textContent = strings().failed;
+      return;
+    }
+
+    note.textContent = strings().success(payload.name.split(" ")[0]);
     note.classList.add("is-success");
     form.reset();
   });
 }
 
 document.getElementById("year").textContent = new Date().getFullYear();
+
+/* ---------- Editable content (content.json) ---------- */
+
+const applyCmsImages = () => {
+  if (!CONTENT || !CONTENT.images) return;
+  document.querySelectorAll("[data-cms-img]").forEach((img) => {
+    const src = CONTENT.images[img.getAttribute("data-cms-img")];
+    if (src && img.getAttribute("src") !== src) img.src = src;
+  });
+};
+
+const loadContent = async () => {
+  try {
+    const response = await fetch("content.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(String(response.status));
+    CONTENT = await response.json();
+    applyLang(lang, false);
+    applyCmsImages();
+  } catch (error) {
+    /* content.json missing — the text already in the page stays */
+  }
+  startSocialSlideshow();
+};
+
+loadContent();

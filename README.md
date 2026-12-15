@@ -1,0 +1,86 @@
+# LaPure Medical Clinic — website
+
+Single-page website for LaPure Medical Clinic, Amman, Jordan.
+
+Live site: [lapure-clinic-31c711.freebuff.site](https://lapure-clinic-31c711.freebuff.site)
+
+The site has English and Arabic text, an appointment request form, a social photo slideshow with Instagram and Facebook photos, and an admin panel for editing the text and photos.
+
+## Features
+
+- **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, and contact sections.
+- **English and Arabic** — a language button switches all text between English and Arabic.
+- **Appointment form** — sends the request to the booking service. The clinic sees it in the admin panel.
+- **Social slideshow** — four photos from a pool of Instagram and Facebook photos. One photo changes every 60 seconds, and the link goes to the page that matches the photo.
+- **Admin panel** (`admin.html`) — Dashboard, Bookings, Text, Social photos, Page images, and Settings.
+  - Text: every line in English and Arabic, saved in `content.json`.
+  - Social photos: the photo pool, order, alt text, and crop focus.
+  - Page images: the hero, treatment, clinic, and doctor photos.
+  - Settings: slideshow on or off, and seconds between changes.
+  - Bookings: new requests from the form. You can approve, decline, or delete each one.
+- **Local server** (`local-server.js`) — runs the whole site and the booking service on your computer for testing.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | The page markup |
+| `styles.css` | Page styles |
+| `script.js` | Language switch, slideshow, form submit, content loading |
+| `content.json` | All editable text, photo list, image paths, and settings |
+| `admin.html`, `admin.css`, `admin.js` | Admin panel |
+| `local-server.js` | Local server for the site and the booking service |
+| `deploy/worker.js` | Booking service for the hosted site (Cloudflare Worker + D1) |
+| `deploy/manifest.json` | Deploy manifest for the hosted site |
+| `images/` | Site photos; social photos are in `images/social/` |
+
+## Run it locally
+
+You need [Bun](https://bun.sh) (version 1.0 or newer).
+
+```sh
+bun local-server.js
+```
+
+Then open:
+
+- Site: <http://127.0.0.1:4181/>
+- Admin panel: <http://127.0.0.1:4181/admin.html>
+
+The local admin key is `local-admin`. To use a different key, set the `ADMIN_KEY` variable when you start the server:
+
+```sh
+ADMIN_KEY=my-secret-key bun local-server.js
+```
+
+Local bookings are saved in `deploy/local-bookings.json`. This file is made when the first booking arrives and is not in the repository.
+
+In the panel, keep **Site address** as `http://127.0.0.1:4181` to see the local bookings. Set it to the live site URL to see the clinic's real bookings.
+
+## Booking service
+
+The booking service has these routes:
+
+| Method | Path | Who can call it | What it does |
+| --- | --- | --- | --- |
+| `POST` | `/api/bookings` | Anyone (the site form) | Creates a new request |
+| `GET` | `/api/bookings` | Admin only | Lists all bookings |
+| `POST` | `/api/bookings/status` | Admin only | Sets a booking to `pending`, `approved`, or `declined` |
+| `POST` | `/api/bookings/delete` | Admin only | Deletes a booking |
+
+Admin routes need the header `x-admin-key` with the admin key.
+
+On the hosted site, the booking service is `deploy/worker.js`. It stores bookings in a D1 database (`env.DB`) and reads the admin key from the Worker secret `ADMIN_KEY`. The key is not in the code. The local server follows the same rules but keeps bookings in a JSON file.
+
+## Edit text and photos
+
+1. Start the local server and open the admin panel.
+2. Change the text, photos, or settings.
+3. Press **Save** and write the changes to `content.json`.
+4. Deploy the site to publish the new content.
+
+## Notes
+
+- The site does not download Facebook photos by itself. Facebook blocks direct requests from the site and its photo links expire. Facebook photos are copied into `images/social/` and added to the photo pool in `content.json`.
+- The slideshow stops when the browser tab is hidden or when the visitor's system asks for less motion.
+- Booking requests include the patient's name, phone, email, and note. Keep the admin key private and do not commit booking data.
