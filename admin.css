@@ -93,6 +93,13 @@ a { color: inherit; }
 }
 .lock-card h1 { font-size: 2.1rem; }
 .lock-note { color: var(--ink-soft); font-size: 0.9rem; margin: 0; }
+.lock-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: -8px;
+}
 .lock-card input {
   width: 100%;
   padding: 12px 14px;

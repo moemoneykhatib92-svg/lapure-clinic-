@@ -51,11 +51,15 @@ const TOKEN_LABELS = {
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
-const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname) || location.protocol === "file:";
+const isLocalAddress = (address) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(String(address || "").trim());
+
+const API_STORAGE_KEY = "lapure-api-v2";
+const cleanBase = (value) => String(value || "").trim().replace(/\/+$/, "");
 
 let savedApiBase = "";
 try {
-  savedApiBase = localStorage.getItem("lapure-api") || "";
+  savedApiBase = cleanBase(localStorage.getItem(API_STORAGE_KEY) || "");
+  localStorage.removeItem("lapure-api");
 } catch (error) {
   savedApiBase = "";
 }
@@ -66,7 +70,8 @@ const state = {
   dirty: false,
   fileHandle: null,
   adminKey: "",
-  apiBase: savedApiBase || (location.protocol === "file:" ? SITE_URL : location.origin),
+  // Bookings come from the live site by default, even when the panel is opened locally.
+  apiBase: savedApiBase || SITE_URL,
   bookings: [],
   bookingsError: "",
   bookingStatus: "pending",
@@ -539,8 +544,6 @@ const renderBookings = () => {
   renderBookingStats();
 };
 
-const isLocalAddress = (address) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(address || location.origin);
-
 const loadBookings = async () => {
   if (!state.adminKey) return;
   setNote("Loading bookings…", "loading");
@@ -621,9 +624,10 @@ const onBookingAction = (event) => {
 
 const onApiBase = () => {
   const input = $("#apiBase");
-  state.apiBase = input.value.trim();
+  state.apiBase = cleanBase(input.value) || SITE_URL;
+  input.value = state.apiBase;
   try {
-    localStorage.setItem("lapure-api", state.apiBase);
+    localStorage.setItem(API_STORAGE_KEY, state.apiBase);
   } catch (error) {
     /* storage may be off */
   }
@@ -672,10 +676,20 @@ const unlock = () => {
 const onUnlock = async (event) => {
   event.preventDefault();
   const value = $("#adminKey").value.trim();
+  const baseInput = $("#lockApiBase");
+  const base = cleanBase(baseInput ? baseInput.value : "") || SITE_URL;
   const error = $("#lockError");
   const button = $("#lockForm button[type=\"submit\"]");
   if (!value) return;
   error.textContent = "";
+
+  if (!/^https?:\/\/[^\s/]+/i.test(base)) {
+    error.textContent = "Enter the full site address, starting with https://";
+    if (baseInput) baseInput.select();
+    return;
+  }
+
+  state.apiBase = base;
   if (button) button.disabled = true;
 
   let message = "";
@@ -684,10 +698,15 @@ const onUnlock = async (event) => {
       headers: { "x-admin-key": value },
       cache: "no-store",
     });
-    if (response.status === 401) message = "Wrong key. Try again.";
-    else if (!response.ok) message = `The site returned ${response.status}. Try again later.`;
+    if (response.status === 401) {
+      message = isLocalAddress(base)
+        ? "Wrong key for the local server. The local key is local-admin (or your ADMIN_KEY)."
+        : "Wrong key. Try again.";
+    } else if (!response.ok) {
+      message = `The site returned ${response.status}. Try again later.`;
+    }
   } catch (fetchError) {
-    message = "Could not reach the site. Check your connection, then try again.";
+    message = `Could not reach ${base}. Check your connection and the site address.`;
   }
   if (button) button.disabled = false;
 
@@ -697,6 +716,11 @@ const onUnlock = async (event) => {
     return;
   }
 
+  try {
+    localStorage.setItem(API_STORAGE_KEY, base);
+  } catch (storageError) {
+    /* storage may be off */
+  }
   try {
     sessionStorage.setItem("lapure-admin", "1");
     sessionStorage.setItem("lapure-admin-key", value);
@@ -723,6 +747,7 @@ const showPanel = (name) => {
 /* ---------- Boot ---------- */
 
 const boot = () => {
+  $("#lockApiBase").value = state.apiBase;
   $("#lockForm").addEventListener("submit", onUnlock);
 
   $$(".side-nav button").forEach((button) => {

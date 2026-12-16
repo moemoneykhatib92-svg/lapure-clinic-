@@ -18,8 +18,10 @@
     <p class="lock-eyebrow">LaPure Medical Clinic</p>
     <h1>Admin panel</h1>
     <p class="lock-note">Enter the admin key to open the panel.</p>
-    <label class="sr-only" for="adminKey">Admin key</label>
+    <label class="lock-label" for="adminKey">Admin key</label>
     <input id="adminKey" type="password" autocomplete="current-password" placeholder="Admin key" required />
+    <label class="lock-label" for="lockApiBase">Site address — bookings are read from here</label>
+    <input id="lockApiBase" type="url" inputmode="url" spellcheck="false" placeholder="https://lapure-clinic-31c711.freebuff.site" required />
     <button class="btn" type="submit">Open panel</button>
     <p class="lock-error" id="lockError" role="alert"></p>
   </form>

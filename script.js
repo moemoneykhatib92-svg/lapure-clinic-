@@ -484,6 +484,10 @@ if ("IntersectionObserver" in window) {
 
 /* ---------- Appointment request — sent to the booking API ---------- */
 
+// The site form and the admin panel always use the live booking service.
+const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
+const BOOKINGS_API = SITE_URL + "/api/bookings";
+
 const form = document.getElementById("bookingForm");
 const note = document.getElementById("formNote");
 const defaultNote = note ? note.textContent : "";
@@ -540,7 +544,7 @@ if (form) {
 
     let sent = false;
     try {
-      const response = await fetch("/api/bookings", {
+      const response = await fetch(BOOKINGS_API, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),

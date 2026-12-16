@@ -10,7 +10,7 @@ The site has English and Arabic text, an appointment request form, a social phot
 
 - **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, and contact sections.
 - **English and Arabic** — a language button switches all text between English and Arabic.
-- **Appointment form** — sends the request to the booking service. The clinic sees it in the admin panel.
+- **Appointment form** — sends the request to the live booking service. The clinic sees it in the admin panel.
 - **Social slideshow** — four photos from a pool of Instagram and Facebook photos. One photo changes every 60 seconds, and the link goes to the page that matches the photo.
 - **Admin panel** (`admin.html`) — Dashboard, Bookings, Text, Social photos, Page images, and Settings.
   - Text: every line in English and Arabic, saved in `content.json`.
@@ -47,7 +47,9 @@ Then open:
 - Site: <http://127.0.0.1:4181/>
 - Admin panel: <http://127.0.0.1:4181/admin.html>
 
-The local admin key is `local-admin`. To use a different key, set the `ADMIN_KEY` variable when you start the server:
+The appointment form and the admin panel use the live site for bookings, on any address (also on localhost). So every request sent from the form shows in the panel, and the live admin key works in the local panel too.
+
+The local booking API uses the local admin key `local-admin`. To use a different key, set the `ADMIN_KEY` variable when you start the server:
 
 ```sh
 ADMIN_KEY=my-secret-key bun local-server.js
@@ -55,7 +57,7 @@ ADMIN_KEY=my-secret-key bun local-server.js
 
 Local bookings are saved in `deploy/local-bookings.json`. This file is made when the first booking arrives and is not in the repository.
 
-In the panel, keep **Site address** as `http://127.0.0.1:4181` to see the local bookings. Set it to the live site URL to see the clinic's real bookings.
+The panel reads bookings from the live site by default, even when you open it on localhost. You can change **Site address** on the lock screen or in the Bookings section. To read the local server's bookings instead, set it to `http://127.0.0.1:4181` and use the local key `local-admin`.
 
 ## Booking service
 
