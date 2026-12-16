@@ -701,7 +701,7 @@ const onUnlock = async (event) => {
     if (response.status === 401) {
       message = isLocalAddress(base)
         ? "Wrong key for the local server. The local key is local-admin (or your ADMIN_KEY)."
-        : "Wrong key. Try again.";
+        : "Wrong key for the live site. To see local test bookings, set the site address to http://127.0.0.1:4181 and use local-admin.";
     } else if (!response.ok) {
       message = `The site returned ${response.status}. Try again later.`;
     }
