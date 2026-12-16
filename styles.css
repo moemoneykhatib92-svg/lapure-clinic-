@@ -227,7 +227,7 @@ p:last-child { margin-bottom: 0; }
 }
 .nav > a:not(.btn):hover { color: var(--ink); }
 
-.nav-cta { padding: 12px 24px; font-size: 0.7rem; }
+.nav-cta { padding: 12px 24px; font-size: 0.7rem; white-space: nowrap; }
 
 .header-phone {
   font-size: 0.78rem;
