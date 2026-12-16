@@ -551,4 +551,12 @@ textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outlin
   .field-pair { grid-template-columns: 1fr; }
   .add-row { grid-template-columns: 1fr; }
   .add-row .btn { justify-self: start; }
+  textarea,
+  select,
+  input[type="text"],
+  input[type="number"],
+  input[type="url"],
+  input[type="password"],
+  input:not([type]) { font-size: 1rem; }
+  .lock-card input { font-size: 1rem; }
 }

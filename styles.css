@@ -36,7 +36,11 @@ body {
   line-height: 1.65;
   font-weight: 300;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
+
+a[href^="tel:"] { direction: ltr; unicode-bidi: isolate; }
 
 img { display: block; max-width: 100%; height: auto; }
 
@@ -1032,6 +1036,11 @@ p:last-child { margin-bottom: 0; }
     flex-direction: column;
     align-items: stretch;
     gap: 0;
+    max-height: calc(100vh - 72px);
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     background: var(--ivory);
     border-bottom: 1px solid var(--line);
     padding: 8px 32px 28px;
@@ -1089,6 +1098,9 @@ p:last-child { margin-bottom: 0; }
 
   .book-grid { grid-template-columns: 1fr; }
   .booking-form { padding: 30px; }
+  .field input,
+  .field select,
+  .field textarea { font-size: 1rem; }
 
   .footer-top { grid-template-columns: 1fr; gap: 34px; }
 }
@@ -1115,6 +1127,9 @@ p:last-child { margin-bottom: 0; }
   .visit > div { grid-template-columns: 1fr; gap: 4px; }
   .visit h3 { padding-top: 0; }
   .section { padding: 64px 0; }
+  .field input,
+  .field select,
+  .field textarea { font-size: 1rem; }
 }
 
 /* ---------- Social band at the top ---------- */
