@@ -222,6 +222,7 @@ p:last-child { margin-bottom: 0; }
   font-size: 0.8rem;
   font-weight: 400;
   letter-spacing: 0.06em;
+  white-space: nowrap;
   color: var(--ink-soft);
   transition: color 0.25s var(--ease);
 }
@@ -1023,6 +1024,18 @@ p:last-child { margin-bottom: 0; }
   .hero-grid { gap: 48px; }
   .split, .book-grid { gap: 52px; }
   .hero-media figcaption { left: 0; bottom: 20px; }
+}
+
+@media (min-width: 901px) and (max-width: 1500px) {
+  .header-inner { gap: 18px; }
+  .nav { gap: 16px; }
+  .nav > a:not(.btn) { font-size: 0.74rem; letter-spacing: 0.03em; }
+  .nav-cta { padding: 11px 16px; font-size: 0.66rem; letter-spacing: 0.08em; }
+  .lang-toggle { padding: 9px 11px; letter-spacing: 0.03em; }
+}
+
+@media (min-width: 901px) and (max-width: 1249px) {
+  .header-phone { display: none; }
 }
 
 @media (max-width: 900px) {
