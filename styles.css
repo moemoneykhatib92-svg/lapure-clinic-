@@ -410,8 +410,8 @@ p:last-child { margin-bottom: 0; }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
 }
 
 .card { display: flex; flex-direction: column; }
@@ -1066,6 +1066,10 @@ p:last-child { margin-bottom: 0; }
 
 @media (min-width: 901px) and (max-width: 1249px) {
   .header-phone { display: none; }
+}
+
+@media (min-width: 901px) and (max-width: 1140px) {
+  .cards { grid-template-columns: repeat(2, 1fr); gap: 36px; }
 }
 
 @media (max-width: 900px) {

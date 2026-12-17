@@ -186,6 +186,18 @@
       "en": "From JD 340 &nbsp;·&nbsp; 45–90 min",
       "ar": "من 340 د.أ &nbsp;·&nbsp; 45–90 دقيقة"
     },
+    "treat.c4.title": {
+      "en": "Hair transplant",
+      "ar": "زراعة الشعر"
+    },
+    "treat.c4.text": {
+      "en": "Careful hairline design and natural-density grafts, planned and supervised by a doctor.",
+      "ar": "تصميم دقيق لخط الشعر وزراعة بكثافة طبيعية، بإشراف الطبيب."
+    },
+    "treat.c4.meta": {
+      "en": "JD 600–900",
+      "ar": "600–900 د.أ"
+    },
     "treat.also": {
       "en": "Also available",
       "ar": "متوفّر أيضًا"
@@ -591,6 +603,7 @@
     "skin": "images/skin.jpg",
     "injectables": "images/injectables.jpg",
     "laser": "images/laser.jpg",
+    "hair": "images/hair-transplant.jpg",
     "reception": "images/reception.jpg",
     "doctor": "images/doctor-moath.jpg"
   }
