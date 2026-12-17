@@ -141,13 +141,19 @@ p:last-child { margin-bottom: 0; }
   text-align: center;
 }
 .topbar p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 10px;
   margin: 0;
   padding: 9px 16px;
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.topbar a { border-bottom: 1px solid rgba(217, 210, 195, 0.4); }
+.topbar .tb-item { white-space: nowrap; }
+.topbar a { white-space: nowrap; border-bottom: 1px solid rgba(217, 210, 195, 0.4); }
 .topbar a:hover { color: #fff; }
 
 /* ---------- Header ---------- */
@@ -1137,11 +1143,13 @@ p:last-child { margin-bottom: 0; }
   .contact-whatsapp-actions .btn { width: 100%; justify-content: center; }
   .shell { padding: 0 22px; }
   .topbar p { font-size: 0.62rem; letter-spacing: 0.06em; }
+  .topbar .tb-landline,
+  .topbar .tb-sep--landline { display: none; }
   .nav { padding: 8px 22px 24px; inset: 72px 0 auto 0; }
   .display { font-size: clamp(2.2rem, 9vw, 3rem); }
   .hero-copy .display { font-size: clamp(1.7rem, 7.8vw, 2.2rem); }
   .hero-stats { flex-wrap: nowrap; gap: 12px; }
-  .hero-stats dt { font-size: 0.55rem; letter-spacing: 0.04em; }
+  .hero-stats dt { font-size: 0.62rem; letter-spacing: 0.04em; }
   .hero-stats dd { font-size: 1.35rem; }
   .hero-actions .btn { flex: 1 1 100%; }
   .values-grid { grid-template-columns: 1fr; }
@@ -1168,7 +1176,7 @@ p:last-child { margin-bottom: 0; }
   .hero-actions { gap: 8px; margin-bottom: 14px; }
   .hero-actions .btn { padding: 10px 14px; }
   .hero-stats { padding-top: 10px; }
-  .hero-stats dt { font-size: 0.5rem; }
+  .hero-stats dt { font-size: 0.56rem; }
 }
 
 /* ---------- Social band at the top ---------- */

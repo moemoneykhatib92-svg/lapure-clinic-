@@ -7,8 +7,8 @@
   },
   "texts": {
     "topbar.info": {
-      "en": "Amman, Jordan &nbsp;·&nbsp; Sat–Thu &nbsp;·&nbsp; <a href=\"tel:+96265922459\">+962 6 592 2459</a> &nbsp;·&nbsp; <a href=\"tel:+962775060100\">+962 77 506 0100</a>",
-      "ar": "عمّان، الأردن &nbsp;·&nbsp; السبت–الخميس &nbsp;·&nbsp; <a href=\"tel:+96265922459\">+962 6 592 2459</a> &nbsp;·&nbsp; <a href=\"tel:+962775060100\">+962 77 506 0100</a>"
+      "en": "<span class=\"tb-item\">Amman, Jordan</span><span class=\"tb-sep\" aria-hidden=\"true\">·</span><span class=\"tb-item\">Sat–Thu</span><span class=\"tb-sep tb-sep--landline\" aria-hidden=\"true\">·</span><span class=\"tb-item tb-landline\"><a href=\"tel:+96265922459\">+962 6 592 2459</a></span><span class=\"tb-sep\" aria-hidden=\"true\">·</span><span class=\"tb-item\"><a href=\"tel:+962775060100\">+962 77 506 0100</a></span>",
+      "ar": "<span class=\"tb-item\">عمّان، الأردن</span><span class=\"tb-sep\" aria-hidden=\"true\">·</span><span class=\"tb-item\">السبت–الخميس</span><span class=\"tb-sep tb-sep--landline\" aria-hidden=\"true\">·</span><span class=\"tb-item tb-landline\"><a href=\"tel:+96265922459\">+962 6 592 2459</a></span><span class=\"tb-sep\" aria-hidden=\"true\">·</span><span class=\"tb-item\"><a href=\"tel:+962775060100\">+962 77 506 0100</a></span>"
     },
     "brand.sub": {
       "en": "Medical Clinic",
