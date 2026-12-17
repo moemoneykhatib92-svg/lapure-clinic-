@@ -198,6 +198,18 @@
       "en": "JD 600–900",
       "ar": "600–900 د.أ"
     },
+    "treat.c5.title": {
+      "en": "Fat reduction",
+      "ar": "نحت وتقليل الدهون"
+    },
+    "treat.c5.text": {
+      "en": "Non-surgical body contouring that targets stubborn fat areas, planned by a doctor after a full assessment.",
+      "ar": "نحت جسم غير جراحي يستهدف مناطق الدهون العنيدة، يخطّطه الطبيب بعد تقييم كامل."
+    },
+    "treat.c5.meta": {
+      "en": "JD 200–500",
+      "ar": "200–500 د.أ"
+    },
     "treat.also": {
       "en": "Also available",
       "ar": "متوفّر أيضًا"
@@ -604,6 +616,7 @@
     "injectables": "images/injectables.jpg",
     "laser": "images/laser.jpg",
     "hair": "images/hair-transplant.jpg",
+    "fat": "images/fat-reduction.jpg",
     "reception": "images/reception.jpg",
     "doctor": "images/doctor-moath.jpg"
   }
