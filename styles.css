@@ -846,6 +846,17 @@ p:last-child { margin-bottom: 0; }
 }
 .social-follow strong { font-weight: 500; color: var(--ink); }
 .social-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.social-actions .btn {
+  padding: 11px 22px;
+  font-size: 0.7rem;
+  border-radius: 999px;
+  border-color: var(--line);
+  background: #fffdf9;
+  color: var(--ink);
+}
+.social-actions .btn:hover { background: var(--green); border-color: var(--green); color: #f6f2e9; }
+.social-actions .btn-whatsapp { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.social-actions .btn-whatsapp:hover { background: #178a49; border-color: #178a49; }
 @media (prefers-reduced-motion: reduce) {
   .social-tile img { transition: none; }
 }
