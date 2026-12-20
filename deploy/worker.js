@@ -61,6 +61,15 @@ const clean = (value, max) =>
 
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
 
+const MAIL_DOMAIN = "@lapure.com";
+
+// Mail users must end with @lapure.com. A bare name is accepted and gets the domain.
+const isMailUser = (value) => {
+  if (!value.endsWith(MAIL_DOMAIN)) return false;
+  const name = value.slice(0, -MAIL_DOMAIN.length);
+  return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(name);
+};
+
 const adminOk = (request, env) => {
   const key = request.headers.get("x-admin-key") || "";
   const expected = env.ADMIN_KEY || "";
@@ -153,8 +162,15 @@ const listMails = async (env, headers) => {
 
 const addMail = async (request, env, headers) => {
   const body = await readJson(request);
-  const email = clean(body && body.email, MAX.email).toLowerCase();
-  if (!isEmail(email)) return json({ error: "Enter a valid email address." }, 400, headers);
+  const raw = clean(body && body.email, MAX.email).toLowerCase();
+  const email = raw.includes("@") ? raw : raw + MAIL_DOMAIN;
+  if (!isMailUser(email)) {
+    return json(
+      { error: "Mail users must end with @lapure.com. Use letters, numbers, dots, dashes or underscores for the name." },
+      400,
+      headers
+    );
+  }
   const existing = await env.DB.prepare(`SELECT id FROM mails WHERE email = ?`).bind(email).first();
   if (existing) return json({ error: "This mail is already in the list." }, 409, headers);
   const id = crypto.randomUUID();

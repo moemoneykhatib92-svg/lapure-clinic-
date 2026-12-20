@@ -97,6 +97,7 @@
         <h3>What you control here</h3>
         <ul class="list">
           <li><strong>Bookings</strong> — the requests patients send from the site, and their approved list.</li>
+          <li><strong>Mail</strong> — the mail users with the @lapure.com address. Add or delete them.</li>
           <li><strong>Text</strong> — every heading, paragraph, price, review and nav label, in English and Arabic.</li>
           <li><strong>Social photos</strong> — the Instagram and Facebook photo pool, its order, alt text and crop position.</li>
           <li><strong>Page images</strong> — hero, treatment cards, clinic and doctor photos.</li>
@@ -137,17 +138,20 @@
     <!-- Mail -->
     <section class="panel" data-panel="mail">
       <div class="block">
-        <h3>Add a mail</h3>
-        <p class="hint">Add an email address to the mail list.</p>
+        <h3>Add a mail user</h3>
+        <p class="hint">Type the name. The panel adds @lapure.com to make the mail address.</p>
         <form class="mail-form" id="addMailForm">
           <div class="field">
-            <label for="newMail">Email address</label>
-            <input id="newMail" type="email" placeholder="name@example.com" required />
+            <label for="newMail">Name</label>
+            <div class="mail-input">
+              <input id="newMail" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name" maxlength="120" required />
+              <span class="mail-domain" aria-hidden="true">@lapure.com</span>
+            </div>
           </div>
-          <button class="btn btn-solid" type="submit">Add mail</button>
+          <button class="btn btn-solid" type="submit">Add mail user</button>
         </form>
       </div>
-      <p class="booking-note" id="mailsNote" role="status">Mails are read from the site address.</p>
+      <p class="booking-note" id="mailsNote" role="status">Mail users are read from the site address.</p>
       <div class="mail-list" id="mailList"></div>
     </section>
 

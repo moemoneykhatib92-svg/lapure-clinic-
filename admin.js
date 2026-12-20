@@ -639,6 +639,22 @@ const onApiBase = () => {
 
 /* ---------- Mail ---------- */
 
+const MAIL_DOMAIN = "@lapure.com";
+
+// The admin types a name or a full address. Only @lapure.com is allowed.
+const mailAddressFrom = (value) => {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return { error: "Type a mail name." };
+  const at = raw.indexOf("@");
+  const name = at === -1 ? raw : raw.slice(0, at);
+  const domain = at === -1 ? MAIL_DOMAIN : raw.slice(at);
+  if (domain !== MAIL_DOMAIN) return { error: "Mail users must end with @lapure.com." };
+  if (!/^[a-z0-9][a-z0-9._-]{0,59}$/.test(name)) {
+    return { error: "Use letters, numbers, dots, dashes or underscores for the name." };
+  }
+  return { email: name + MAIL_DOMAIN };
+};
+
 const mailNote = () => $("#mailsNote");
 
 const setMailNote = (text, tone) => {
@@ -653,7 +669,7 @@ const renderMails = () => {
 
   if (state.mailsError) {
     list.append(make("div", { class: "empty empty--error" }, [
-      make("p", { class: "empty-title", text: "Mails could not load." }),
+      make("p", { class: "empty-title", text: "Mail users could not load." }),
       make("p", { class: "empty-note", text: state.mailsError }),
     ]));
     return;
@@ -661,8 +677,8 @@ const renderMails = () => {
 
   if (!state.mails.length) {
     list.append(make("div", { class: "empty" }, [
-      make("p", { class: "empty-title", text: "No mails yet." }),
-      make("p", { class: "empty-note", text: "Add the first email address above." }),
+      make("p", { class: "empty-title", text: "No mail users yet." }),
+      make("p", { class: "empty-note", text: "Add the first mail user above." }),
     ]));
     return;
   }
@@ -681,7 +697,7 @@ const renderMails = () => {
 
 const loadMails = async () => {
   if (!state.adminKey) return;
-  setMailNote("Loading mails…", "loading");
+  setMailNote("Loading mail users…", "loading");
   state.mailsError = "";
   try {
     const response = await fetch(apiUrl("/api/mails"), {
@@ -699,7 +715,7 @@ const loadMails = async () => {
     const data = await response.json();
     state.mails = Array.isArray(data.mails) ? data.mails : [];
     renderMails();
-    setMailNote(`${state.mails.length} mails in the list. Loaded from ${state.apiBase || location.origin}.`, "good");
+    setMailNote(`${state.mails.length} mail users in the list. Loaded from ${state.apiBase || location.origin}.`, "good");
   } catch (error) {
     state.mails = [];
     state.mailsError = isLocalAddress(state.apiBase)
@@ -713,15 +729,19 @@ const loadMails = async () => {
 const onAddMail = async (event) => {
   event.preventDefault();
   const input = $("#newMail");
-  const email = input.value.trim().toLowerCase();
-  if (!email) return;
+  const parsed = mailAddressFrom(input.value);
+  if (parsed.error) {
+    setMailNote(parsed.error, "bad");
+    input.focus();
+    return;
+  }
   const button = $("#addMailForm button[type=\"submit\"]");
   if (button) button.disabled = true;
   try {
     const response = await fetch(apiUrl("/api/mails/add"), {
       method: "POST",
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email: parsed.email }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
@@ -729,15 +749,15 @@ const onAddMail = async (event) => {
     state.mailsError = "";
     input.value = "";
     renderMails();
-    setMailNote("Mail added.", "good");
+    setMailNote(`${parsed.email} added.`, "good");
   } catch (error) {
-    setMailNote(`Could not add that mail (${error.message}).`, "bad");
+    setMailNote(`Could not add that mail user (${error.message}).`, "bad");
   }
   if (button) button.disabled = false;
 };
 
 const removeMail = async (id) => {
-  if (!window.confirm("Delete this mail? This cannot be undone.")) return;
+  if (!window.confirm("Delete this mail user? This cannot be undone.")) return;
   try {
     const response = await fetch(apiUrl("/api/mails/delete"), {
       method: "POST",
@@ -747,9 +767,9 @@ const removeMail = async (id) => {
     if (!response.ok) throw new Error(`The site returned ${response.status}`);
     state.mails = state.mails.filter((row) => row.id !== id);
     renderMails();
-    setMailNote("Mail deleted.", "good");
+    setMailNote("Mail user deleted.", "good");
   } catch (error) {
-    setMailNote(`Could not delete that mail (${error.message}).`, "bad");
+    setMailNote(`Could not delete that mail user (${error.message}).`, "bad");
   }
 };
 

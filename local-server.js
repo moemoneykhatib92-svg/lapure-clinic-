@@ -41,6 +41,15 @@ const clean = (value, max) =>
 
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
 
+const MAIL_DOMAIN = "@lapure.com";
+
+// Mail users must end with @lapure.com. A bare name is accepted and gets the domain.
+const isMailUser = (value) => {
+  if (!value.endsWith(MAIL_DOMAIN)) return false;
+  const name = value.slice(0, -MAIL_DOMAIN.length);
+  return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(name);
+};
+
 const readBody = async (request) => {
   try {
     return await request.json();
@@ -146,8 +155,14 @@ const handleApi = async (request, pathname) => {
 
   if (pathname === "/api/mails/add" && request.method === "POST") {
     const body = await readBody(request);
-    const email = clean(body && body.email, MAX.email).toLowerCase();
-    if (!isEmail(email)) return json({ error: "Enter a valid email address." }, 400);
+    const raw = clean(body && body.email, MAX.email).toLowerCase();
+    const email = raw.includes("@") ? raw : raw + MAIL_DOMAIN;
+    if (!isMailUser(email)) {
+      return json(
+        { error: "Mail users must end with @lapure.com. Use letters, numbers, dots, dashes or underscores for the name." },
+        400
+      );
+    }
     const rows = await readMails();
     if (rows.some((item) => item.email === email)) {
       return json({ error: "This mail is already in the list." }, 409);

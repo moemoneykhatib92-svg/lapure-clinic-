@@ -248,6 +248,18 @@ a { color: inherit; }
   align-items: end;
   margin-top: 14px;
 }
+.mail-input { display: flex; align-items: stretch; }
+.mail-input input { flex: 1; min-width: 0; }
+.mail-domain {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--sand);
+  color: var(--ink-mute);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
 .mail-list { display: grid; gap: 10px; }
 .mail-row {
   display: flex;
