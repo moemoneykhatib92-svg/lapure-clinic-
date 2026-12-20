@@ -159,8 +159,8 @@
       "ar": "جلسات تنظيف طبية وتقشير وروتين منزلي مصمّم حول حاجز بشرتك، لا حول آخر صيحة."
     },
     "treat.c1.meta": {
-      "en": "From JD 120 &nbsp;·&nbsp; 45–75 min",
-      "ar": "من 120 د.أ &nbsp;·&nbsp; 45–75 دقيقة"
+      "en": "45–75 min",
+      "ar": "45–75 دقيقة"
     },
     "treat.c2.title": {
       "en": "Injectables &amp; contouring",
@@ -171,8 +171,8 @@
       "ar": "وصفات مضادّة للتجاعيد وفيلر جلدي يُحقن بتحفّظ، بأولوية للتشريح ودائمًا للنعومة."
     },
     "treat.c2.meta": {
-      "en": "From JD 280 &nbsp;·&nbsp; 30–60 min",
-      "ar": "من 280 د.أ &nbsp;·&nbsp; 30–60 دقيقة"
+      "en": "30–60 min",
+      "ar": "30–60 دقيقة"
     },
     "treat.c3.title": {
       "en": "Laser &amp; resurfacing",
@@ -183,8 +183,8 @@
       "ar": "التصبغات والاحمرار وملمس البشرة تُعالج بأجهزة ليزر طبية وبروتوكول آمن على مراحل."
     },
     "treat.c3.meta": {
-      "en": "From JD 340 &nbsp;·&nbsp; 45–90 min",
-      "ar": "من 340 د.أ &nbsp;·&nbsp; 45–90 دقيقة"
+      "en": "45–90 min",
+      "ar": "45–90 دقيقة"
     },
     "treat.c4.title": {
       "en": "Hair transplant",
@@ -194,10 +194,6 @@
       "en": "Careful hairline design and natural-density grafts, planned and supervised by a doctor.",
       "ar": "تصميم دقيق لخط الشعر وزراعة بكثافة طبيعية، بإشراف الطبيب."
     },
-    "treat.c4.meta": {
-      "en": "JD 600–900",
-      "ar": "600–900 د.أ"
-    },
     "treat.c5.title": {
       "en": "Fat reduction",
       "ar": "نحت وتقليل الدهون"
@@ -206,37 +202,33 @@
       "en": "Non-surgical body contouring that targets stubborn fat areas, planned by a doctor after a full assessment.",
       "ar": "نحت جسم غير جراحي يستهدف مناطق الدهون العنيدة، يخطّطه الطبيب بعد تقييم كامل."
     },
-    "treat.c5.meta": {
-      "en": "JD 200–500",
-      "ar": "200–500 د.أ"
-    },
     "treat.also": {
       "en": "Also available",
       "ar": "متوفّر أيضًا"
     },
     "treat.l1": {
-      "en": "<span>Acne &amp; rosacea programmes</span><span>from JD 150</span>",
-      "ar": "<span>برامج حب الشباب والوردية</span><span>من 150 د.أ</span>"
+      "en": "Acne &amp; rosacea programmes",
+      "ar": "برامج حب الشباب والوردية"
     },
     "treat.l2": {
-      "en": "<span>Skin brightening &amp; melasma</span><span>from JD 180</span>",
-      "ar": "<span>تفتيح البشرة والكلف</span><span>من 180 د.أ</span>"
+      "en": "Skin brightening &amp; melasma",
+      "ar": "تفتيح البشرة والكلف"
     },
     "treat.l3": {
-      "en": "<span>Microneedling with radiofrequency</span><span>from JD 420</span>",
-      "ar": "<span>الميكرونيدلينغ بالترددات الراديوية</span><span>من 420 د.أ</span>"
+      "en": "Microneedling with radiofrequency",
+      "ar": "الميكرونيدلينغ بالترددات الراديوية"
     },
     "treat.l4": {
-      "en": "<span>Scar &amp; stretch mark revision</span><span>from JD 320</span>",
-      "ar": "<span>تجديد الندبات وآثار التمدد</span><span>من 320 د.أ</span>"
+      "en": "Scar &amp; stretch mark revision",
+      "ar": "تجديد الندبات وآثار التمدد"
     },
     "treat.l5": {
-      "en": "<span>Prescription skincare review</span><span>JD 95</span>",
-      "ar": "<span>مراجعة روتين العناية الموصوف</span><span>95 د.أ</span>"
+      "en": "Prescription skincare review",
+      "ar": "مراجعة روتين العناية الموصوف"
     },
     "treat.l6": {
-      "en": "<span>Menopause skin consultation</span><span>JD 150</span>",
-      "ar": "<span>استشارة بشرة ما بعد انقطاع الطمث</span><span>150 د.أ</span>"
+      "en": "Menopause skin consultation",
+      "ar": "استشارة بشرة ما بعد انقطاع الطمث"
     },
     "book.eyebrow": {
       "en": "Consultations",
