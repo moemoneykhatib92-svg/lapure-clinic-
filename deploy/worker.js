@@ -43,6 +43,16 @@ const ensureSchema = async (env) => {
   await env.DB.prepare(
     `CREATE INDEX IF NOT EXISTS bookings_status_idx ON bookings (status, created_at)`
   ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS mails (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      email TEXT NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE UNIQUE INDEX IF NOT EXISTS mails_email_idx ON mails (email)`
+  ).run();
   schemaReady = true;
 };
 
@@ -135,6 +145,34 @@ const deleteBooking = async (request, env, headers) => {
   return json({ ok: true }, 200, headers);
 };
 
+const listMails = async (env, headers) => {
+  const result = await env.DB.prepare(`SELECT * FROM mails ORDER BY created_at DESC LIMIT 500`).all();
+  const rows = (result.results || []).map((row) => ({ id: row.id, createdAt: row.created_at, email: row.email }));
+  return json({ mails: rows }, 200, headers);
+};
+
+const addMail = async (request, env, headers) => {
+  const body = await readJson(request);
+  const email = clean(body && body.email, MAX.email).toLowerCase();
+  if (!isEmail(email)) return json({ error: "Enter a valid email address." }, 400, headers);
+  const existing = await env.DB.prepare(`SELECT id FROM mails WHERE email = ?`).bind(email).first();
+  if (existing) return json({ error: "This mail is already in the list." }, 409, headers);
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  await env.DB.prepare(`INSERT INTO mails (id, created_at, email) VALUES (?, ?, ?)`)
+    .bind(id, createdAt, email)
+    .run();
+  return json({ ok: true, mail: { id, createdAt, email } }, 201, headers);
+};
+
+const deleteMail = async (request, env, headers) => {
+  const body = await readJson(request);
+  const id = clean(body && body.id, 80);
+  if (!id) return json({ error: "Bad request" }, 400, headers);
+  await env.DB.prepare(`DELETE FROM mails WHERE id = ?`).bind(id).run();
+  return json({ ok: true }, 200, headers);
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -168,6 +206,18 @@ export default {
 
     if (path === "/api/bookings/delete" && request.method === "POST") {
       return deleteBooking(request, env, headers);
+    }
+
+    if (path === "/api/mails" && request.method === "GET") {
+      return listMails(env, headers);
+    }
+
+    if (path === "/api/mails/add" && request.method === "POST") {
+      return addMail(request, env, headers);
+    }
+
+    if (path === "/api/mails/delete" && request.method === "POST") {
+      return deleteMail(request, env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);

@@ -37,6 +37,7 @@
     <nav class="side-nav" aria-label="Admin sections">
       <button type="button" data-panel="dashboard" class="is-active">Dashboard</button>
       <button type="button" data-panel="bookings">Bookings</button>
+      <button type="button" data-panel="mail">Mail</button>
       <button type="button" data-panel="text">Text</button>
       <button type="button" data-panel="photos">Social photos</button>
       <button type="button" data-panel="images">Page images</button>
@@ -131,6 +132,23 @@
       </div>
       <p class="booking-note" id="bookingsNote" role="status">Requests are read from the site address. Change it only if the site moves.</p>
       <div class="booking-list" id="bookingList"></div>
+    </section>
+
+    <!-- Mail -->
+    <section class="panel" data-panel="mail">
+      <div class="block">
+        <h3>Add a mail</h3>
+        <p class="hint">Add an email address to the mail list.</p>
+        <form class="mail-form" id="addMailForm">
+          <div class="field">
+            <label for="newMail">Email address</label>
+            <input id="newMail" type="email" placeholder="name@example.com" required />
+          </div>
+          <button class="btn btn-solid" type="submit">Add mail</button>
+        </form>
+      </div>
+      <p class="booking-note" id="mailsNote" role="status">Mails are read from the site address.</p>
+      <div class="mail-list" id="mailList"></div>
     </section>
 
     <!-- Text -->

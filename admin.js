@@ -6,6 +6,7 @@ const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
 const PANEL_TITLES = {
   dashboard: "Dashboard",
   bookings: "Bookings",
+  mail: "Mail",
   text: "Text",
   photos: "Social photos",
   images: "Page images",
@@ -75,6 +76,8 @@ const state = {
   bookings: [],
   bookingsError: "",
   bookingStatus: "pending",
+  mails: [],
+  mailsError: "",
 };
 const statusEl = $("#status");
 
@@ -634,6 +637,128 @@ const onApiBase = () => {
   loadBookings();
 };
 
+/* ---------- Mail ---------- */
+
+const mailNote = () => $("#mailsNote");
+
+const setMailNote = (text, tone) => {
+  const note = mailNote();
+  note.textContent = text;
+  note.className = "booking-note" + (tone ? " is-" + tone : "");
+};
+
+const renderMails = () => {
+  const list = $("#mailList");
+  list.textContent = "";
+
+  if (state.mailsError) {
+    list.append(make("div", { class: "empty empty--error" }, [
+      make("p", { class: "empty-title", text: "Mails could not load." }),
+      make("p", { class: "empty-note", text: state.mailsError }),
+    ]));
+    return;
+  }
+
+  if (!state.mails.length) {
+    list.append(make("div", { class: "empty" }, [
+      make("p", { class: "empty-title", text: "No mails yet." }),
+      make("p", { class: "empty-note", text: "Add the first email address above." }),
+    ]));
+    return;
+  }
+
+  state.mails.forEach((mail) => {
+    const when = mail.createdAt ? new Date(mail.createdAt).toLocaleString() : "";
+    list.append(make("article", { class: "mail-row" }, [
+      make("div", { class: "mail-who" }, [
+        make("a", { href: `mailto:${mail.email}`, text: mail.email }),
+        make("p", { class: "booking-when", text: when }),
+      ]),
+      make("button", { type: "button", class: "btn btn-quiet", "data-mail": mail.id, "data-act": "delete", text: "Delete" }),
+    ]));
+  });
+};
+
+const loadMails = async () => {
+  if (!state.adminKey) return;
+  setMailNote("Loading mails…", "loading");
+  state.mailsError = "";
+  try {
+    const response = await fetch(apiUrl("/api/mails"), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (response.status === 401) {
+      state.mails = [];
+      state.mailsError = "The site refused the admin key. Check the key and the site address.";
+      renderMails();
+      setMailNote(state.mailsError, "bad");
+      return;
+    }
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json();
+    state.mails = Array.isArray(data.mails) ? data.mails : [];
+    renderMails();
+    setMailNote(`${state.mails.length} mails in the list. Loaded from ${state.apiBase || location.origin}.`, "good");
+  } catch (error) {
+    state.mails = [];
+    state.mailsError = isLocalAddress(state.apiBase)
+      ? `Could not reach the local server (${error.message}). Start it in the project folder with: bun local-server.js`
+      : `Could not reach the site (${error.message}). Check your connection and the site address.`;
+    renderMails();
+    setMailNote(state.mailsError, "bad");
+  }
+};
+
+const onAddMail = async (event) => {
+  event.preventDefault();
+  const input = $("#newMail");
+  const email = input.value.trim().toLowerCase();
+  if (!email) return;
+  const button = $("#addMailForm button[type=\"submit\"]");
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch(apiUrl("/api/mails/add"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ email }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
+    if (data.mail) state.mails.unshift(data.mail);
+    state.mailsError = "";
+    input.value = "";
+    renderMails();
+    setMailNote("Mail added.", "good");
+  } catch (error) {
+    setMailNote(`Could not add that mail (${error.message}).`, "bad");
+  }
+  if (button) button.disabled = false;
+};
+
+const removeMail = async (id) => {
+  if (!window.confirm("Delete this mail? This cannot be undone.")) return;
+  try {
+    const response = await fetch(apiUrl("/api/mails/delete"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ id }),
+    });
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    state.mails = state.mails.filter((row) => row.id !== id);
+    renderMails();
+    setMailNote("Mail deleted.", "good");
+  } catch (error) {
+    setMailNote(`Could not delete that mail (${error.message}).`, "bad");
+  }
+};
+
+const onMailAction = (event) => {
+  const button = event.target.closest("button[data-mail]");
+  if (!button) return;
+  if (button.getAttribute("data-act") === "delete") removeMail(button.getAttribute("data-mail"));
+};
+
 /* ---------- Import, export, reset ---------- */
 
 const onExport = () => {
@@ -671,6 +796,7 @@ const unlock = () => {
   $("#apiBase").value = state.apiBase;
   load();
   loadBookings();
+  loadMails();
 };
 
 const onUnlock = async (event) => {
@@ -742,6 +868,7 @@ const showPanel = (name) => {
   });
   $("#panelTitle").textContent = PANEL_TITLES[name] || "Admin";
   if (name === "bookings") loadBookings();
+  if (name === "mail") loadMails();
 };
 
 /* ---------- Boot ---------- */
@@ -759,6 +886,9 @@ const boot = () => {
   $("#importBtn").addEventListener("click", () => $("#importFile").click());
   $("#importFile").addEventListener("change", onImportFile);
   $("#resetBtn").addEventListener("click", onReset);
+
+  $("#addMailForm").addEventListener("submit", onAddMail);
+  $("#mailList").addEventListener("click", onMailAction);
 
   $("#reloadBookings").addEventListener("click", loadBookings);
   $("#apiBase").addEventListener("change", onApiBase);

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.LAPURE_PORT || 4181);
 const DATA_FILE = path.join(ROOT, "deploy", "local-bookings.json");
+const MAILS_FILE = path.join(ROOT, "deploy", "local-mails.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "local-admin";
 const STATUSES = new Set(["pending", "approved", "declined"]);
 const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
@@ -60,6 +61,20 @@ const readBookings = async () => {
 const writeBookings = async (rows) => {
   await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
   await fs.writeFile(DATA_FILE, JSON.stringify(rows, null, 2) + "\n");
+};
+
+const readMails = async () => {
+  try {
+    const rows = JSON.parse(await fs.readFile(MAILS_FILE, "utf8"));
+    return Array.isArray(rows) ? rows : [];
+  } catch (error) {
+    return [];
+  }
+};
+
+const writeMails = async (rows) => {
+  await fs.mkdir(path.dirname(MAILS_FILE), { recursive: true });
+  await fs.writeFile(MAILS_FILE, JSON.stringify(rows, null, 2) + "\n");
 };
 
 const handleApi = async (request, pathname) => {
@@ -122,6 +137,33 @@ const handleApi = async (request, pathname) => {
     if (!id) return json({ error: "Bad request" }, 400);
     const rows = await readBookings();
     await writeBookings(rows.filter((item) => item.id !== id));
+    return json({ ok: true }, 200);
+  }
+
+  if (pathname === "/api/mails" && request.method === "GET") {
+    return json({ mails: await readMails() }, 200);
+  }
+
+  if (pathname === "/api/mails/add" && request.method === "POST") {
+    const body = await readBody(request);
+    const email = clean(body && body.email, MAX.email).toLowerCase();
+    if (!isEmail(email)) return json({ error: "Enter a valid email address." }, 400);
+    const rows = await readMails();
+    if (rows.some((item) => item.email === email)) {
+      return json({ error: "This mail is already in the list." }, 409);
+    }
+    const record = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), email };
+    rows.unshift(record);
+    await writeMails(rows);
+    return json({ ok: true, mail: record }, 201);
+  }
+
+  if (pathname === "/api/mails/delete" && request.method === "POST") {
+    const body = await readBody(request);
+    const id = clean(body && body.id, 80);
+    if (!id) return json({ error: "Bad request" }, 400);
+    const rows = await readMails();
+    await writeMails(rows.filter((item) => item.id !== id));
     return json({ ok: true }, 200);
   }
 
