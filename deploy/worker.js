@@ -53,6 +53,11 @@ const ensureSchema = async (env) => {
   await env.DB.prepare(
     `CREATE UNIQUE INDEX IF NOT EXISTS mails_email_idx ON mails (email)`
   ).run();
+  const mailColumns = await env.DB.prepare(`PRAGMA table_info(mails)`).all();
+  const hasMailName = (mailColumns.results || []).some((column) => column.name === "name");
+  if (!hasMailName) {
+    await env.DB.prepare(`ALTER TABLE mails ADD COLUMN name TEXT`).run();
+  }
   schemaReady = true;
 };
 
@@ -156,13 +161,19 @@ const deleteBooking = async (request, env, headers) => {
 
 const listMails = async (env, headers) => {
   const result = await env.DB.prepare(`SELECT * FROM mails ORDER BY created_at DESC LIMIT 500`).all();
-  const rows = (result.results || []).map((row) => ({ id: row.id, createdAt: row.created_at, email: row.email }));
+  const rows = (result.results || []).map((row) => ({
+    id: row.id,
+    createdAt: row.created_at,
+    email: row.email,
+    name: row.name || "",
+  }));
   return json({ mails: rows }, 200, headers);
 };
 
 const addMail = async (request, env, headers) => {
   const body = await readJson(request);
   const raw = clean(body && body.email, MAX.email).toLowerCase();
+  const name = clean(body && body.name, MAX.name);
   const email = raw.includes("@") ? raw : raw + MAIL_DOMAIN;
   if (!isMailUser(email)) {
     return json(
@@ -175,10 +186,10 @@ const addMail = async (request, env, headers) => {
   if (existing) return json({ error: "This mail is already in the list." }, 409, headers);
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  await env.DB.prepare(`INSERT INTO mails (id, created_at, email) VALUES (?, ?, ?)`)
-    .bind(id, createdAt, email)
+  await env.DB.prepare(`INSERT INTO mails (id, created_at, email, name) VALUES (?, ?, ?, ?)`)
+    .bind(id, createdAt, email, name)
     .run();
-  return json({ ok: true, mail: { id, createdAt, email } }, 201, headers);
+  return json({ ok: true, mail: { id, createdAt, email, name } }, 201, headers);
 };
 
 const deleteMail = async (request, env, headers) => {

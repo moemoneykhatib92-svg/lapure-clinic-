@@ -156,6 +156,7 @@ const handleApi = async (request, pathname) => {
   if (pathname === "/api/mails/add" && request.method === "POST") {
     const body = await readBody(request);
     const raw = clean(body && body.email, MAX.email).toLowerCase();
+    const name = clean(body && body.name, MAX.name);
     const email = raw.includes("@") ? raw : raw + MAIL_DOMAIN;
     if (!isMailUser(email)) {
       return json(
@@ -167,7 +168,7 @@ const handleApi = async (request, pathname) => {
     if (rows.some((item) => item.email === email)) {
       return json({ error: "This mail is already in the list." }, 409);
     }
-    const record = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), email };
+    const record = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), email, name };
     rows.unshift(record);
     await writeMails(rows);
     return json({ ok: true, mail: record }, 201);

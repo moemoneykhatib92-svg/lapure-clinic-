@@ -78,6 +78,8 @@ const state = {
   bookingStatus: "pending",
   mails: [],
   mailsError: "",
+  mailSearch: "",
+  mailNameTouched: false,
 };
 const statusEl = $("#status");
 
@@ -655,6 +657,24 @@ const mailAddressFrom = (value) => {
   return { email: name + MAIL_DOMAIN };
 };
 
+// Make a mail name from an employee name: "Sara Ali" becomes "sara.ali".
+const mailNameFrom = (value) => {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, ".")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[._-]+/, "")
+    .slice(0, 60)
+    .replace(/[._-]+$/, "");
+};
+
+const setMailCount = (text) => {
+  const el = $("#mailCount");
+  if (el) el.textContent = text;
+};
+
 const mailNote = () => $("#mailsNote");
 
 const setMailNote = (text, tone) => {
@@ -665,9 +685,12 @@ const setMailNote = (text, tone) => {
 
 const renderMails = () => {
   const list = $("#mailList");
+  const stat = $("#statMails");
   list.textContent = "";
 
   if (state.mailsError) {
+    setMailCount("");
+    if (stat) stat.textContent = "—";
     list.append(make("div", { class: "empty empty--error" }, [
       make("p", { class: "empty-title", text: "Mail users could not load." }),
       make("p", { class: "empty-note", text: state.mailsError }),
@@ -675,22 +698,60 @@ const renderMails = () => {
     return;
   }
 
-  if (!state.mails.length) {
+  const total = state.mails.length;
+  if (stat) stat.textContent = total;
+
+  if (!total) {
+    setMailCount("0 mail users");
     list.append(make("div", { class: "empty" }, [
       make("p", { class: "empty-title", text: "No mail users yet." }),
-      make("p", { class: "empty-note", text: "Add the first mail user above." }),
+      make("p", { class: "empty-note", text: "Add the first employee mail above." }),
     ]));
     return;
   }
 
-  state.mails.forEach((mail) => {
+  const query = state.mailSearch.trim().toLowerCase();
+  const rows = query
+    ? state.mails.filter((mail) => `${mail.name || ""} ${mail.email}`.toLowerCase().includes(query))
+    : state.mails;
+  setMailCount(query ? `${rows.length} of ${total} mail users` : `${total} mail users`);
+
+  if (!rows.length) {
+    list.append(make("div", { class: "empty" }, [
+      make("p", { class: "empty-title", text: "No mail user matches that search." }),
+      make("p", { class: "empty-note", text: "Try another employee name or mail address." }),
+    ]));
+    return;
+  }
+
+  rows.forEach((mail) => {
     const when = mail.createdAt ? new Date(mail.createdAt).toLocaleString() : "";
+    const employee = mail.name || "";
+    const who = [];
+    if (employee) who.push(make("p", { class: "mail-name", text: employee }));
+    who.push(make("a", { href: `mailto:${mail.email}`, text: mail.email }));
+    if (when) who.push(make("p", { class: "booking-when", text: `Added ${when}` }));
+
     list.append(make("article", { class: "mail-row" }, [
-      make("div", { class: "mail-who" }, [
-        make("a", { href: `mailto:${mail.email}`, text: mail.email }),
-        make("p", { class: "booking-when", text: when }),
+      make("span", { class: "booking-avatar", "aria-hidden": "true", text: initialsOf(employee || mail.email) }),
+      make("div", { class: "mail-who" }, who),
+      make("div", { class: "mail-actions" }, [
+        make("button", {
+          type: "button",
+          class: "btn btn-quiet",
+          "data-mail": mail.id,
+          "data-act": "copy",
+          "data-email": mail.email,
+          text: "Copy",
+        }),
+        make("button", {
+          type: "button",
+          class: "btn btn-quiet",
+          "data-mail": mail.id,
+          "data-act": "delete",
+          text: "Delete",
+        }),
       ]),
-      make("button", { type: "button", class: "btn btn-quiet", "data-mail": mail.id, "data-act": "delete", text: "Delete" }),
     ]));
   });
 };
@@ -726,10 +787,29 @@ const loadMails = async () => {
   }
 };
 
+const onMailNameInput = () => {
+  if (state.mailNameTouched) return;
+  const input = $("#newMail");
+  if (input) input.value = mailNameFrom($("#newMailName").value);
+};
+
+const onMailFieldInput = () => {
+  const input = $("#newMail");
+  state.mailNameTouched = Boolean(input && input.value.trim());
+};
+
 const onAddMail = async (event) => {
   event.preventDefault();
+  const nameInput = $("#newMailName");
   const input = $("#newMail");
-  const parsed = mailAddressFrom(input.value);
+  const employee = nameInput.value.replace(/\s+/g, " ").trim();
+  if (employee.length < 2) {
+    setMailNote("Type the employee name.", "bad");
+    nameInput.focus();
+    return;
+  }
+  const typed = input.value.trim() || mailNameFrom(employee);
+  const parsed = mailAddressFrom(typed);
   if (parsed.error) {
     setMailNote(parsed.error, "bad");
     input.focus();
@@ -741,23 +821,56 @@ const onAddMail = async (event) => {
     const response = await fetch(apiUrl("/api/mails/add"), {
       method: "POST",
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-      body: JSON.stringify({ email: parsed.email }),
+      body: JSON.stringify({ email: parsed.email, name: employee }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
-    if (data.mail) state.mails.unshift(data.mail);
+    if (data.mail) state.mails.unshift({ name: employee, ...data.mail });
     state.mailsError = "";
+    nameInput.value = "";
     input.value = "";
+    state.mailNameTouched = false;
+    state.mailSearch = "";
+    if ($("#mailSearch")) $("#mailSearch").value = "";
     renderMails();
-    setMailNote(`${parsed.email} added.`, "good");
+    setMailNote(`${parsed.email} added for ${employee}.`, "good");
+    nameInput.focus();
   } catch (error) {
     setMailNote(`Could not add that mail user (${error.message}).`, "bad");
   }
   if (button) button.disabled = false;
 };
 
+const copyText = async (text) => {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = make("textarea", { readonly: "", "aria-hidden": "true" });
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  if (!ok) throw new Error("Copy is not available in this browser");
+};
+
+const copyMail = async (email) => {
+  try {
+    await copyText(email);
+    setMailNote(`${email} copied.`, "good");
+  } catch (error) {
+    setMailNote("Could not copy the address. Select it and copy it by hand.", "bad");
+  }
+};
+
 const removeMail = async (id) => {
-  if (!window.confirm("Delete this mail user? This cannot be undone.")) return;
+  const mail = state.mails.find((row) => row.id === id);
+  const label = mail ? mail.email : "this mail user";
+  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
   try {
     const response = await fetch(apiUrl("/api/mails/delete"), {
       method: "POST",
@@ -767,7 +880,7 @@ const removeMail = async (id) => {
     if (!response.ok) throw new Error(`The site returned ${response.status}`);
     state.mails = state.mails.filter((row) => row.id !== id);
     renderMails();
-    setMailNote("Mail user deleted.", "good");
+    setMailNote(`${label} deleted.`, "good");
   } catch (error) {
     setMailNote(`Could not delete that mail user (${error.message}).`, "bad");
   }
@@ -776,7 +889,9 @@ const removeMail = async (id) => {
 const onMailAction = (event) => {
   const button = event.target.closest("button[data-mail]");
   if (!button) return;
-  if (button.getAttribute("data-act") === "delete") removeMail(button.getAttribute("data-mail"));
+  const act = button.getAttribute("data-act");
+  if (act === "delete") removeMail(button.getAttribute("data-mail"));
+  if (act === "copy") copyMail(button.getAttribute("data-email") || "");
 };
 
 /* ---------- Import, export, reset ---------- */
@@ -908,6 +1023,13 @@ const boot = () => {
   $("#resetBtn").addEventListener("click", onReset);
 
   $("#addMailForm").addEventListener("submit", onAddMail);
+  $("#newMailName").addEventListener("input", onMailNameInput);
+  $("#newMail").addEventListener("input", onMailFieldInput);
+  $("#mailSearch").addEventListener("input", (event) => {
+    state.mailSearch = event.target.value;
+    renderMails();
+  });
+  $("#reloadMails").addEventListener("click", loadMails);
   $("#mailList").addEventListener("click", onMailAction);
 
   $("#reloadBookings").addEventListener("click", loadBookings);

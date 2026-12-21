@@ -87,6 +87,11 @@
           <p class="card-note" id="statApproved">—</p>
         </article>
         <article class="card">
+          <p class="card-label">Mail users</p>
+          <p class="card-value" id="statMails">—</p>
+          <p class="card-note">@lapure.com addresses</p>
+        </article>
+        <article class="card">
           <p class="card-label">Last saved</p>
           <p class="card-value card-value--sm" id="statUpdated">—</p>
           <p class="card-note">Local time of this browser</p>
@@ -97,7 +102,7 @@
         <h3>What you control here</h3>
         <ul class="list">
           <li><strong>Bookings</strong> — the requests patients send from the site, and their approved list.</li>
-          <li><strong>Mail</strong> — the mail users with the @lapure.com address. Add or delete them.</li>
+          <li><strong>Mail</strong> — the clinic employee mail addresses with @lapure.com. Add, search, copy or delete them.</li>
           <li><strong>Text</strong> — every heading, paragraph, price, review and nav label, in English and Arabic.</li>
           <li><strong>Social photos</strong> — the Instagram and Facebook photo pool, its order, alt text and crop position.</li>
           <li><strong>Page images</strong> — hero, treatment cards, clinic and doctor photos.</li>
@@ -138,18 +143,27 @@
     <!-- Mail -->
     <section class="panel" data-panel="mail">
       <div class="block">
-        <h3>Add a mail user</h3>
-        <p class="hint">Type the name. The panel adds @lapure.com to make the mail address.</p>
+        <h3>Add an employee mail</h3>
+        <p class="hint">Type the employee name. The mail name fills in. The panel adds @lapure.com to make the address.</p>
         <form class="mail-form" id="addMailForm">
           <div class="field">
-            <label for="newMail">Name</label>
+            <label for="newMailName">Employee name</label>
+            <input id="newMailName" type="text" autocomplete="off" placeholder="Sara Ali" maxlength="120" required />
+          </div>
+          <div class="field">
+            <label for="newMail">Mail name</label>
             <div class="mail-input">
-              <input id="newMail" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name" maxlength="120" required />
+              <input id="newMail" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="sara.ali" maxlength="60" />
               <span class="mail-domain" aria-hidden="true">@lapure.com</span>
             </div>
           </div>
-          <button class="btn btn-solid" type="submit">Add mail user</button>
+          <button class="btn btn-solid" type="submit">Add employee mail</button>
         </form>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="mailSearch" placeholder="Search name or mail address…" aria-label="Search mail users" />
+        <p class="toolbar-note" id="mailCount"></p>
+        <button class="btn btn-quiet" type="button" id="reloadMails">Reload</button>
       </div>
       <p class="booking-note" id="mailsNote" role="status">Mail users are read from the site address.</p>
       <div class="mail-list" id="mailList"></div>
