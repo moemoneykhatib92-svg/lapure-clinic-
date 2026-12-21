@@ -182,6 +182,22 @@ const AR = {
   "contact.igMeta": "@la.pureclinic · 24.7 ألف متابع",
   "contact.fbMeta": "LaPure clinic · 6 آلاف متابع",
 
+  "cert.eyebrow": "الشهادات",
+  "cert.title": "شهادات.<br />وتدريب. وتوثيق.",
+  "cert.note": "شهادات ودورات أكملها د. معاذ الخطيب.",
+  "cert.c1.title": "المؤتمر الدولي الأردني للتجميل (IJAC)",
+  "cert.c1.source": "الأكاديمية العالمية للصحة · جامعة ماركوني",
+  "cert.c2.title": "الأساس التشريحي لممارسة طب التجميل",
+  "cert.c2.source": "جامعة العلوم التطبيقية الخاصة (ASU)",
+  "cert.c3.title": "ورشة عملية: مجموعة حقن ميرز",
+  "cert.c3.source": "Merz Aesthetics",
+  "cert.c4.title": "تحديد خط الفك بفيلر KySense",
+  "cert.c4.source": "KySense",
+  "cert.c5.title": "تقييم تشريح الوجه وتجديد الوجه الكامل",
+  "cert.c5.source": "Merz Aesthetics",
+  "cert.c6.title": "جلول حمض الهيالورونيك الحيوية",
+  "cert.c6.source": "Renée",
+
   "footer.address": "عيادة تجميل وعناية بالبشرة<br />مجمع الحجر الأسود، 101<br />عمّان، الأردن",
   "footer.legal": "عيادة مرخّصة · د. معاذ الخطيب",
   "footer.rights": "جميع الحقوق محفوظة.",
@@ -439,7 +455,7 @@ const startSocialSlideshow = () => {
 /* ---------- Reveal on scroll ---------- */
 
 const revealTargets = document.querySelectorAll(
-  ".hero-copy, .hero-media, .value, .card, .split-media, .split-copy, .person, .team-cta, .quotes blockquote, .social-tile, .social-follow, .book-copy, .booking-form, .treatment-list, .contact-whatsapp, .contact-card"
+  ".hero-copy, .hero-media, .value, .card, .split-media, .split-copy, .person, .team-cta, .quotes blockquote, .social-tile, .social-follow, .book-copy, .booking-form, .treatment-list, .contact-whatsapp, .contact-card, .cert-card"
 );
 
 if ("IntersectionObserver" in window) {
