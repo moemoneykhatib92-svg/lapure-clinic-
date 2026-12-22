@@ -239,8 +239,8 @@
       "ar": "لنبدأ<br />بحوار."
     },
     "book.lede": {
-      "en": "First consultations are 45 minutes with a doctor, JD 95, redeemable against any treatment booked within 30 days.",
-      "ar": "الاستشارة الأولى 45 دقيقة مع طبيب، 95 د.أ، تُحتسب من قيمة أي علاج تحجزه خلال 30 يومًا."
+      "en": "First consultations are 45 minutes with a doctor, redeemable against any treatment booked within 30 days.",
+      "ar": "الاستشارة الأولى 45 دقيقة مع طبيب، تُحتسب من قيمة أي علاج تحجزه خلال 30 يومًا."
     },
     "book.visit": {
       "en": "Visit",
