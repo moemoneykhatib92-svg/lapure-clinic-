@@ -490,6 +490,34 @@
       "en": "Radiant Skin Glow",
       "ar": "إشراقة للبشرة"
     },
+    "dev.d6.name": {
+      "en": "Crystal Pro",
+      "ar": "Crystal Pro"
+    },
+    "dev.d6.sub": {
+      "en": "Medical Cryolipolysis (\"Fat-Freezing\") Device for Non-Invasive Body Contouring",
+      "ar": "جهاز طبي للتبريد الذكي (تجميد الدهون) لنحت الجسم بدون جراحة."
+    },
+    "dev.d6.a1": {
+      "en": "Treats Up to Four Areas at Once",
+      "ar": "يعالج حتى أربع مناطق في الجلسة"
+    },
+    "dev.d6.a2": {
+      "en": "Cools Fat Cells to -12°C",
+      "ar": "يبرّد الخلايا الدهنية حتى -12°م"
+    },
+    "dev.d6.a3": {
+      "en": "Uniform Cooling Technology",
+      "ar": "تقنية تبريد موحّد"
+    },
+    "dev.d6.a4": {
+      "en": "Body Clears Fat Cells Gradually Through the Lymphatic System",
+      "ar": "يتخلّص الجسم من الخلايا الدهنية تدريجيًا عبر الجهاز اللمفي"
+    },
+    "dev.d6.a5": {
+      "en": "Non-Invasive Body Contouring",
+      "ar": "نحت الجسم بدون جراحة"
+    },
     "approach.eyebrow": {
       "en": "Our approach",
       "ar": "نهجنا"
@@ -772,6 +800,7 @@
     "device2": "images/devices/mesoject.jpg",
     "device3": "images/devices/light-evo.jpg",
     "device4": "images/devices/altramage-7d.jpg",
-    "device5": "images/devices/hydra-beauty.jpg"
+    "device5": "images/devices/hydra-beauty.jpg",
+    "device6": "images/devices/crystal-pro.jpg"
   }
 }
