@@ -1520,6 +1520,7 @@ html[dir="rtl"] .hero-location { font-family: "Tajawal", var(--sans); letter-spa
 
 html[dir="rtl"] .brand { margin-right: 0; margin-left: auto; }
 html[dir="rtl"] .link-arrow::after { content: " ←"; }
+html[dir="rtl"] .device-arrow svg { transform: scaleX(-1); }
 html[dir="rtl"] .value {
   padding: 42px 0 42px 30px;
   border-right: none;
