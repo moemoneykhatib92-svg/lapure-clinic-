@@ -1514,8 +1514,23 @@ html[dir="rtl"] .contact-whatsapp h3 {
   text-transform: none;
 }
 html[dir="rtl"] .hero-doctor { font-size: 0.82rem; }
-html[dir="rtl"] .hero .eyebrow { color: var(--ink); }
 html[dir="rtl"] .hero-location { font-family: "Tajawal", var(--sans); letter-spacing: 0; text-transform: none; }
+
+/* Arabic hero text sits on the light side of the banner — use dark colors */
+html[dir="rtl"] .hero .eyebrow { color: var(--ink); }
+html[dir="rtl"] .hero .display { color: var(--green); }
+html[dir="rtl"] .hero .display em { color: #7d5e35; }
+html[dir="rtl"] .hero .lede { color: var(--ink-soft); }
+html[dir="rtl"] .hero .hero-doctor { color: #6b5330; }
+html[dir="rtl"] .hero .btn-primary { background: var(--green); border-color: var(--green); color: #f7f3ea; }
+html[dir="rtl"] .hero .btn-primary:hover { background: #16211b; border-color: #16211b; }
+html[dir="rtl"] .hero .btn-ghost { border-color: rgba(29, 42, 35, 0.5); color: var(--green); }
+html[dir="rtl"] .hero .btn-ghost:hover { border-color: var(--green); background: rgba(29, 42, 35, 0.08); }
+html[dir="rtl"] .hero-stats { border-top-color: rgba(29, 42, 35, 0.28); }
+html[dir="rtl"] .hero-stats dt { color: rgba(29, 42, 35, 0.72); }
+html[dir="rtl"] .hero-stats dd { color: var(--green); }
+html[dir="rtl"] .hero-stats dd span { color: rgba(29, 42, 35, 0.7); }
+html[dir="rtl"] .hero-location { color: rgba(29, 42, 35, 0.68); }
 
 /* mirror the few physically-placed pieces */
 
@@ -1542,7 +1557,9 @@ html[dir="rtl"] .field select {
 
 @media (max-width: 900px) {
   .social--top { padding: 36px 0 44px; }
-  html[dir="rtl"] .hero .eyebrow { color: #d9bb8e; }
+  html[dir="rtl"] .hero {
+    background: linear-gradient(180deg, rgba(246, 236, 223, 0.88) 0%, rgba(243, 231, 215, 0.92) 100%), url("images/hero.jpg?v=2") 28% center / cover no-repeat;
+  }
   html[dir="rtl"] .value { padding: 30px 0 30px 24px; }
   html[dir="rtl"] .value:not(:first-child) { padding-right: 24px; }
 }
