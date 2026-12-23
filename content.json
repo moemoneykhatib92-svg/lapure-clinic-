@@ -202,6 +202,14 @@
       "en": "Non-surgical body contouring that targets stubborn fat areas, planned by a doctor after a full assessment.",
       "ar": "نحت جسم غير جراحي يستهدف مناطق الدهون العنيدة، يخطّطه الطبيب بعد تقييم كامل."
     },
+    "treat.c6.title": {
+      "en": "Scar &amp; stretch mark revision",
+      "ar": "تجديد الندبات وآثار التمدد"
+    },
+    "treat.c6.text": {
+      "en": "Microneedling and laser sessions that soften surgical scars, acne scars and stretch marks, one stage at a time.",
+      "ar": "جلسات ميكرونيدلينغ وليزر تُخفّف الندبات الجراحية وندبات حب الشباب وآثار التمدد، على مراحل."
+    },
     "treat.also": {
       "en": "Also available",
       "ar": "متوفّر أيضًا"
@@ -217,10 +225,6 @@
     "treat.l3": {
       "en": "Microneedling with radiofrequency",
       "ar": "الميكرونيدلينغ بالترددات الراديوية"
-    },
-    "treat.l4": {
-      "en": "Scar &amp; stretch mark revision",
-      "ar": "تجديد الندبات وآثار التمدد"
     },
     "treat.l5": {
       "en": "Prescription skincare review",
@@ -609,6 +613,7 @@
     "laser": "images/laser.jpg",
     "hair": "images/hair-transplant.jpg",
     "fat": "images/fat-reduction.jpg",
+    "scar": "images/scar-revision.jpg",
     "reception": "images/reception.jpg",
     "doctor": "images/doctor-moath.jpg"
   }
