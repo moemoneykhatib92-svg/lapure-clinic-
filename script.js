@@ -97,6 +97,45 @@ const AR = {
   "treat.l5": "مراجعة روتين العناية الموصوف",
   "treat.l6": "استشارة بشرة ما بعد انقطاع الطمث",
 
+  "dev.eyebrow": "الأجهزة",
+  "dev.title": "أجهزة العيادة.<br />تقنية تستحقها.",
+  "dev.note": "نستخدم أجهزة طبية معتمدة فقط. هذه هي الأجهزة الموجودة في عيادتنا.",
+  "dev.d1.name": "FRAX PRO",
+  "dev.d1.sub": "تقنية ليزر كسري متقدمة.",
+  "dev.d1.a1": "تجديد البشرة",
+  "dev.d1.a2": "تخفيف الندبات",
+  "dev.d1.a3": "تحسين التجاعيد",
+  "dev.d1.a4": "تنشيط البشرة",
+  "dev.d1.a5": "تحسين ملمس البشرة",
+  "dev.d2.name": "MESOJECT",
+  "dev.d2.sub": "تقنية ميزوثيرابي متقدمة بدون إبر.",
+  "dev.d2.a1": "تنشيط البشرة",
+  "dev.d2.a2": "ترطيب عميق",
+  "dev.d2.a3": "تخفيف الخطوط الدقيقة",
+  "dev.d2.a4": "تحسين ملمس البشرة",
+  "dev.d2.a5": "إحياء البشرة",
+  "dev.d3.name": "Light evo",
+  "dev.d3.sub": "إزالة الشعر بالليزر بشكل احترافي. بشرة ناعمة. تقنية ليزر متقدمة.",
+  "dev.d3.a1": "إزالة شعر فعّالة",
+  "dev.d3.a2": "جلسات علاج سريعة",
+  "dev.d3.a3": "نظام تبريد للبشرة",
+  "dev.d3.a4": "علاجات للوجه والجسم",
+  "dev.d3.a5": "أداء احترافي",
+  "dev.d4.name": "7D Altramage",
+  "dev.d4.sub": "شد الوجه بدون جراحة",
+  "dev.d4.a1": "شدّ البشرة",
+  "dev.d4.a2": "تخفيف التجاعيد",
+  "dev.d4.a3": "تحديد خط الفك",
+  "dev.d4.a4": "نحت الجسم",
+  "dev.d4.a5": "أعماق علاج متعددة",
+  "dev.d5.name": "HYDRA BEAUTY – MASTER BEAUTY",
+  "dev.d5.a1": "تنظيف عميق للبشرة",
+  "dev.d5.a2": "ترطيب مكثف",
+  "dev.d5.a3": "تنظيف المسام",
+  "dev.d5.a4": "تنشيط البشرة",
+  "dev.d5.a5": "تقشير لطيف",
+  "dev.d5.a6": "إشراقة للبشرة",
+
   "approach.eyebrow": "نهجنا",
   "approach.title": "تدخّل أقل.<br />وعي أكبر.",
   "approach.lede":
@@ -452,6 +491,62 @@ const startSocialSlideshow = () => {
     }, 2500);
   }
 };
+
+/* ---------- Devices slideshow: one device at a time ---------- */
+
+const deviceSlides = Array.from(document.querySelectorAll("#devices .device-slide"));
+const deviceDots = Array.from(document.querySelectorAll("#devices .device-dot"));
+let deviceIndex = 0;
+let deviceTimer = null;
+let devicesInView = true;
+
+const showDevice = (index) => {
+  if (!deviceSlides.length) return;
+  deviceIndex = (index + deviceSlides.length) % deviceSlides.length;
+  deviceSlides.forEach((slide, n) => {
+    const on = n === deviceIndex;
+    slide.classList.toggle("is-active", on);
+    slide.setAttribute("aria-hidden", on ? "false" : "true");
+  });
+  deviceDots.forEach((dot, n) => {
+    const on = n === deviceIndex;
+    dot.classList.toggle("is-active", on);
+    dot.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+};
+
+const startDeviceTimer = () => {
+  if (!deviceSlides.length) return;
+  clearInterval(deviceTimer);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  deviceTimer = setInterval(() => {
+    if (document.hidden || !devicesInView) return;
+    showDevice(deviceIndex + 1);
+  }, 5000);
+};
+
+if (deviceSlides.length) {
+  document.querySelectorAll("#devices [data-device]").forEach((button) => {
+    button.addEventListener("click", () => {
+      showDevice(deviceIndex + (button.getAttribute("data-device") === "prev" ? -1 : 1));
+      startDeviceTimer();
+    });
+  });
+  deviceDots.forEach((dot) => {
+    dot.addEventListener("click", () => {
+      showDevice(Number(dot.getAttribute("data-device-dot")) || 0);
+      startDeviceTimer();
+    });
+  });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        devicesInView = entry.isIntersecting;
+      });
+    }).observe(document.getElementById("devices"));
+  }
+  startDeviceTimer();
+}
 
 /* ---------- Reveal on scroll ---------- */
 

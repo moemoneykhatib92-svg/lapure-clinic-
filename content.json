@@ -338,6 +338,158 @@
       "en": "Book your appointment on WhatsApp",
       "ar": "احجز موعدك على واتساب"
     },
+    "dev.eyebrow": {
+      "en": "Devices",
+      "ar": "الأجهزة"
+    },
+    "dev.title": {
+      "en": "The devices<br />behind your treatment.",
+      "ar": "أجهزة العيادة.<br />تقنية تستحقها."
+    },
+    "dev.note": {
+      "en": "We use certified medical devices only. These are the machines in our clinic.",
+      "ar": "نستخدم أجهزة طبية معتمدة فقط. هذه هي الأجهزة الموجودة في عيادتنا."
+    },
+    "dev.d1.name": {
+      "en": "FRAX PRO",
+      "ar": "FRAX PRO"
+    },
+    "dev.d1.sub": {
+      "en": "Advanced Fractional Laser Technology.",
+      "ar": "تقنية ليزر كسري متقدمة."
+    },
+    "dev.d1.a1": {
+      "en": "Skin Resurfacing",
+      "ar": "تجديد البشرة"
+    },
+    "dev.d1.a2": {
+      "en": "Scar Reduction",
+      "ar": "تخفيف الندبات"
+    },
+    "dev.d1.a3": {
+      "en": "Wrinkle Improvement",
+      "ar": "تحسين التجاعيد"
+    },
+    "dev.d1.a4": {
+      "en": "Skin Rejuvenation",
+      "ar": "تنشيط البشرة"
+    },
+    "dev.d1.a5": {
+      "en": "Improved Skin Texture",
+      "ar": "تحسين ملمس البشرة"
+    },
+    "dev.d2.name": {
+      "en": "MESOJECT",
+      "ar": "MESOJECT"
+    },
+    "dev.d2.sub": {
+      "en": "Advanced Needle-Free Mesotherapy Technology.",
+      "ar": "تقنية ميزوثيرابي متقدمة بدون إبر."
+    },
+    "dev.d2.a1": {
+      "en": "Skin Rejuvenation",
+      "ar": "تنشيط البشرة"
+    },
+    "dev.d2.a2": {
+      "en": "Deep Hydration",
+      "ar": "ترطيب عميق"
+    },
+    "dev.d2.a3": {
+      "en": "Fine Line Reduction",
+      "ar": "تخفيف الخطوط الدقيقة"
+    },
+    "dev.d2.a4": {
+      "en": "Improved Skin Texture",
+      "ar": "تحسين ملمس البشرة"
+    },
+    "dev.d2.a5": {
+      "en": "Skin Revitalization",
+      "ar": "إحياء البشرة"
+    },
+    "dev.d3.name": {
+      "en": "Light evo",
+      "ar": "Light evo"
+    },
+    "dev.d3.sub": {
+      "en": "Professional Laser Hair Removal. Smooth Skin. Advanced Laser Technology.",
+      "ar": "إزالة الشعر بالليزر بشكل احترافي. بشرة ناعمة. تقنية ليزر متقدمة."
+    },
+    "dev.d3.a1": {
+      "en": "Effective Hair Reduction",
+      "ar": "إزالة شعر فعّالة"
+    },
+    "dev.d3.a2": {
+      "en": "Fast Treatment Sessions",
+      "ar": "جلسات علاج سريعة"
+    },
+    "dev.d3.a3": {
+      "en": "Skin Cooling System",
+      "ar": "نظام تبريد للبشرة"
+    },
+    "dev.d3.a4": {
+      "en": "Face &amp; Body Treatments",
+      "ar": "علاجات للوجه والجسم"
+    },
+    "dev.d3.a5": {
+      "en": "Professional Performance",
+      "ar": "أداء احترافي"
+    },
+    "dev.d4.name": {
+      "en": "7D Altramage",
+      "ar": "7D Altramage"
+    },
+    "dev.d4.sub": {
+      "en": "Non-Surgical Face Lifting",
+      "ar": "شد الوجه بدون جراحة"
+    },
+    "dev.d4.a1": {
+      "en": "Skin Tightening",
+      "ar": "شدّ البشرة"
+    },
+    "dev.d4.a2": {
+      "en": "Wrinkle Reduction",
+      "ar": "تخفيف التجاعيد"
+    },
+    "dev.d4.a3": {
+      "en": "Jawline Definition",
+      "ar": "تحديد خط الفك"
+    },
+    "dev.d4.a4": {
+      "en": "Body Contouring",
+      "ar": "نحت الجسم"
+    },
+    "dev.d4.a5": {
+      "en": "Multiple Treatment Depths",
+      "ar": "أعماق علاج متعددة"
+    },
+    "dev.d5.name": {
+      "en": "HYDRA BEAUTY – MASTER BEAUTY",
+      "ar": "HYDRA BEAUTY – MASTER BEAUTY"
+    },
+    "dev.d5.a1": {
+      "en": "Deep Skin Cleansing",
+      "ar": "تنظيف عميق للبشرة"
+    },
+    "dev.d5.a2": {
+      "en": "Intensive Hydration",
+      "ar": "ترطيب مكثف"
+    },
+    "dev.d5.a3": {
+      "en": "Pore Cleansing",
+      "ar": "تنظيف المسام"
+    },
+    "dev.d5.a4": {
+      "en": "Skin Rejuvenation",
+      "ar": "تنشيط البشرة"
+    },
+    "dev.d5.a5": {
+      "en": "Gentle Exfoliation",
+      "ar": "تقشير لطيف"
+    },
+    "dev.d5.a6": {
+      "en": "Radiant Skin Glow",
+      "ar": "إشراقة للبشرة"
+    },
     "approach.eyebrow": {
       "en": "Our approach",
       "ar": "نهجنا"
@@ -615,6 +767,11 @@
     "fat": "images/fat-reduction.jpg",
     "scar": "images/scar-revision.jpg",
     "reception": "images/reception.jpg",
-    "doctor": "images/doctor-moath.jpg"
+    "doctor": "images/doctor-moath.jpg",
+    "device1": "images/devices/frax-pro.jpg",
+    "device2": "images/devices/mesoject.jpg",
+    "device3": "images/devices/light-evo.jpg",
+    "device4": "images/devices/altramage-7d.jpg",
+    "device5": "images/devices/hydra-beauty.jpg"
   }
 }
