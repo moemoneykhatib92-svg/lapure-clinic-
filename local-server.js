@@ -47,6 +47,36 @@ const nodeConnect = ({ hostname, port }, options = {}) => {
   return wrapNodeSocket(raw, hostname);
 };
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const formatAppointment = (date, time) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${weekday}, ${day} ${MONTHS[month - 1]} ${year} at ${time}`;
+};
+
+const isDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+// The admin picks a date and a time in the panel. Both are optional in the body.
+const readAppointment = (body) => {
+  const dateRaw = body && typeof body.appointmentDate === "string" ? body.appointmentDate.trim() : "";
+  const timeRaw = body && typeof body.appointmentTime === "string" ? body.appointmentTime.trim().slice(0, 5) : "";
+  if (!dateRaw && !timeRaw) return { date: "", time: "" };
+  if (!isDate(dateRaw) || !isTime(timeRaw)) return { error: "Choose a valid appointment date and time." };
+  return { date: dateRaw, time: timeRaw };
+};
+
 const approvalText = (booking) => {
   const lines = [
     `Hello ${booking.name},`,
@@ -55,9 +85,12 @@ const approvalText = (booking) => {
     "",
   ];
   if (booking.interest) lines.push(`Treatment you asked about: ${booking.interest}`, "");
+  if (booking.appointmentDate && booking.appointmentTime) {
+    lines.push(`Your appointment: ${formatAppointment(booking.appointmentDate, booking.appointmentTime)}`, "");
+  } else {
+    lines.push(`We will contact you on ${booking.phone} to set the date and time.`, "");
+  }
   lines.push(
-    `We will contact you on ${booking.phone} to set the date and time.`,
-    "",
     "If you need to change anything, reply to this email.",
     "",
     MAIL_FROM_NAME
@@ -76,7 +109,11 @@ const approvalHtml = (booking) => {
   const rows = [`<p>Hello ${escapeHtml(booking.name)},</p>`];
   rows.push("<p>This email confirms that your appointment at LaPure Medical Clinic has been approved.</p>");
   if (booking.interest) rows.push(`<p>Treatment you asked about: ${escapeHtml(booking.interest)}</p>`);
-  rows.push(`<p>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
+  if (booking.appointmentDate && booking.appointmentTime) {
+    rows.push(`<p><strong>Your appointment:</strong> ${escapeHtml(formatAppointment(booking.appointmentDate, booking.appointmentTime))}</p>`);
+  } else {
+    rows.push(`<p>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
+  }
   rows.push("<p>If you need to change anything, reply to this email.</p>");
   rows.push("<p>LaPure Medical Clinic</p>");
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${rows.join("")}</body></html>`;
@@ -215,6 +252,8 @@ const handleApi = async (request, pathname) => {
       note: "",
       decidedAt: "",
       emailedAt: "",
+      appointmentDate: "",
+      appointmentTime: "",
     };
     rows.unshift(record);
     await writeBookings(rows);
@@ -233,25 +272,32 @@ const handleApi = async (request, pathname) => {
     const status = clean(body && body.status, 20);
     const note = clean(body && body.note, MAX.note);
     if (!id || !STATUSES.has(status)) return json({ error: "Bad request" }, 400);
+    const picked = readAppointment(body);
+    if (picked.error) return json({ error: picked.error }, 400);
     const rows = await readBookings();
     const row = rows.find((item) => item.id === id);
     if (!row) return json({ error: "Not found" }, 404);
+    const appointmentDate = picked.date || row.appointmentDate || "";
+    const appointmentTime = picked.time || row.appointmentTime || "";
+    const appointment = { appointmentDate, appointmentTime };
     row.status = status;
     row.note = note;
     row.decidedAt = status === "pending" ? "" : new Date().toISOString();
+    row.appointmentDate = appointmentDate;
+    row.appointmentTime = appointmentTime;
 
     if (status !== "approved" || row.emailedAt) {
       await writeBookings(rows);
-      return json({ ok: true, status }, 200);
+      return json({ ok: true, status, ...appointment }, 200);
     }
     if (!isEmail(row.email)) {
       await writeBookings(rows);
-      return json({ ok: true, status, emailError: "This booking has no valid email address." }, 200);
+      return json({ ok: true, status, ...appointment, emailError: "This booking has no valid email address." }, 200);
     }
     if (!process.env.SMTP_PASS) {
       await writeBookings(rows);
       return json(
-        { ok: true, status, emailError: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." },
+        { ok: true, status, ...appointment, emailError: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." },
         200
       );
     }
@@ -268,22 +314,30 @@ const handleApi = async (request, pathname) => {
         text = "The site could not reach smtp.gmail.com. Try again in a minute.";
       }
       await writeBookings(rows);
-      return json({ ok: true, status, emailError: text }, 200);
+      return json({ ok: true, status, ...appointment, emailError: text }, 200);
     }
     row.emailedAt = new Date().toISOString();
     await writeBookings(rows);
-    return json({ ok: true, status, emailedAt: row.emailedAt }, 200);
+    return json({ ok: true, status, ...appointment, emailedAt: row.emailedAt }, 200);
   }
 
   if (pathname === "/api/bookings/approve-email" && request.method === "POST") {
     const body = await readBody(request);
     const id = clean(body && body.id, 80);
     if (!id) return json({ error: "Bad request" }, 400);
+    const picked = readAppointment(body);
+    if (picked.error) return json({ error: picked.error }, 400);
     const rows = await readBookings();
     const row = rows.find((item) => item.id === id);
     if (!row) return json({ error: "Booking not found." }, 404);
     if (row.status !== "approved") return json({ error: "Approve this booking before you send the email." }, 400);
     if (!isEmail(row.email)) return json({ error: "This booking has no valid email address." }, 400);
+    if (picked.date) {
+      row.appointmentDate = picked.date;
+      row.appointmentTime = picked.time;
+      await writeBookings(rows);
+    }
+    const appointment = { appointmentDate: row.appointmentDate || "", appointmentTime: row.appointmentTime || "" };
     if (!process.env.SMTP_PASS) {
       return json({ error: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." }, 503);
     }
@@ -303,7 +357,7 @@ const handleApi = async (request, pathname) => {
     }
     row.emailedAt = new Date().toISOString();
     await writeBookings(rows);
-    return json({ ok: true, emailedAt: row.emailedAt }, 200);
+    return json({ ok: true, emailedAt: row.emailedAt, ...appointment }, 200);
   }
 
   if (pathname === "/api/bookings/delete" && request.method === "POST") {

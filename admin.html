@@ -137,7 +137,7 @@
         </div>
       </div>
       <p class="booking-note" id="bookingsNote" role="status">Requests are read from the site address. Change it only if the site moves.</p>
-      <p class="hint booking-hint">When you approve a booking, the site sends the approval email to the customer. Approved bookings also have a <strong>Send approval email</strong> button to send it again. The email comes from moemoneykhatib92@gmail.com. The site needs the Gmail app password in the secret <code>SMTP_PASS</code>.</p>
+      <p class="hint booking-hint">When you approve a booking or press <strong>Send approval email</strong>, a pop-up asks for the appointment date and time. The email shows that date and time. The email comes from moemoneykhatib92@gmail.com. The site needs the Gmail app password in the secret <code>SMTP_PASS</code>.</p>
       <div class="booking-list" id="bookingList"></div>
     </section>
 
@@ -246,6 +246,30 @@
       </div>
     </section>
   </main>
+</div>
+
+<!-- Appointment date and time pop-up -->
+<div class="modal" id="scheduleModal" hidden>
+  <form class="modal-card" id="scheduleForm" role="dialog" aria-modal="true" aria-labelledby="scheduleTitle">
+    <p class="modal-eyebrow">LaPure Medical Clinic</p>
+    <h3 id="scheduleTitle">Approve booking and send email</h3>
+    <p class="modal-note" id="scheduleWho"></p>
+    <div class="modal-fields">
+      <div class="field">
+        <label for="scheduleDate">Appointment date</label>
+        <input id="scheduleDate" type="date" required />
+      </div>
+      <div class="field">
+        <label for="scheduleTime">Appointment time</label>
+        <input id="scheduleTime" type="time" required />
+      </div>
+    </div>
+    <p class="modal-error" id="scheduleError" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn btn-quiet" type="button" id="scheduleCancel">Cancel</button>
+      <button class="btn btn-solid" type="submit" id="scheduleConfirm">Approve and send email</button>
+    </div>
+  </form>
 </div>
 
 <script src="admin.js"></script>

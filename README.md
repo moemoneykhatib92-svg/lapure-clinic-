@@ -67,7 +67,8 @@ The booking service has these routes:
 | --- | --- | --- | --- |
 | `POST` | `/api/bookings` | Anyone (the site form) | Creates a new request |
 | `GET` | `/api/bookings` | Admin only | Lists all bookings |
-| `POST` | `/api/bookings/status` | Admin only | Sets a booking to `pending`, `approved`, or `declined`. Approving also sends the approval email. |
+| `POST` | `/api/bookings/status` | Admin only | Sets a booking to `pending`, `approved`, or `declined`. Approving also sends the approval email. Accepts `appointmentDate` (`YYYY-MM-DD`) and `appointmentTime` (`HH:MM`) for the email. |
+| `POST` | `/api/bookings/approve-email` | Admin only | Sends the approval email again for an approved booking. Accepts `appointmentDate` and `appointmentTime` for the email. |
 | `POST` | `/api/bookings/delete` | Admin only | Deletes a booking |
 
 Admin routes need the header `x-admin-key` with the admin key.

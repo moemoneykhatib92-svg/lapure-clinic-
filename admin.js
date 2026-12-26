@@ -453,6 +453,20 @@ const renderBookingStats = () => {
 
 const STATUS_LABELS = { pending: "New request", approved: "Approved", declined: "Declined" };
 
+const prettyAppointment = (date, time) => {
+  if (!date || !time) return "";
+  const value = new Date(`${date}T${time}:00`);
+  if (Number.isNaN(value.getTime())) return `${date} ${time}`;
+  return value.toLocaleString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
 const initialsOf = (name) => {
   const letters = String(name || "")
     .trim()
@@ -509,6 +523,12 @@ const bookingCard = (booking) => {
     facts.push(make("div", { class: "fact" }, [
       make("span", { class: "fact-label", text: "Interested in" }),
       make("span", { text: booking.interest }),
+    ]));
+  }
+  if (booking.appointmentDate && booking.appointmentTime) {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Appointment" }),
+      make("span", { text: prettyAppointment(booking.appointmentDate, booking.appointmentTime) }),
     ]));
   }
   if (booking.emailedAt) {
@@ -600,12 +620,17 @@ const loadBookings = async () => {
   }
 };
 
-const changeBooking = async (id, status) => {
+const changeBooking = async (id, status, appointment) => {
   try {
+    const payload = { id, status };
+    if (appointment && appointment.appointmentDate) {
+      payload.appointmentDate = appointment.appointmentDate;
+      payload.appointmentTime = appointment.appointmentTime;
+    }
     const response = await fetch(apiUrl("/api/bookings/status"), {
       method: "POST",
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify(payload),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
@@ -614,6 +639,8 @@ const changeBooking = async (id, status) => {
       booking.status = status;
       booking.decidedAt = status === "pending" ? "" : new Date().toISOString();
       if (data.emailedAt) booking.emailedAt = data.emailedAt;
+      if (data.appointmentDate) booking.appointmentDate = data.appointmentDate;
+      if (data.appointmentTime) booking.appointmentTime = data.appointmentTime;
     }
     renderBookings();
     if (status === "approved") {
@@ -648,26 +675,69 @@ const removeBooking = async (id) => {
   }
 };
 
-const sendApprovalEmail = async (id, button) => {
+const sendApprovalEmail = async (id, appointment) => {
   const booking = state.bookings.find((row) => row.id === id);
   if (!booking) return;
-  if (button) button.disabled = true;
   setNote(`Sending the approval email to ${booking.email}…`, "loading");
   try {
+    const payload = { id };
+    if (appointment && appointment.appointmentDate) {
+      payload.appointmentDate = appointment.appointmentDate;
+      payload.appointmentTime = appointment.appointmentTime;
+    }
     const response = await fetch(apiUrl("/api/bookings/approve-email"), {
       method: "POST",
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify(payload),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
     booking.emailedAt = data.emailedAt || new Date().toISOString();
+    if (data.appointmentDate) booking.appointmentDate = data.appointmentDate;
+    if (data.appointmentTime) booking.appointmentTime = data.appointmentTime;
     renderBookings();
     setNote(`Approval email sent to ${booking.email}.`, "good");
   } catch (error) {
-    if (button) button.disabled = false;
     setNote(`Could not send the email. ${error.message}`, "bad");
   }
+};
+
+/* ---------- Appointment date and time pop-up ---------- */
+
+let scheduleTarget = null;
+
+const openSchedule = (booking, action) => {
+  scheduleTarget = { id: booking.id, action };
+  const modal = $("#scheduleModal");
+  $("#scheduleTitle").textContent = action === "approve" ? "Approve booking and send email" : "Send approval email";
+  $("#scheduleWho").textContent = `${booking.name} · ${booking.email}`;
+  $("#scheduleDate").value = booking.appointmentDate || "";
+  $("#scheduleTime").value = booking.appointmentTime || "";
+  $("#scheduleError").textContent = "";
+  $("#scheduleConfirm").textContent = action === "approve" ? "Approve and send email" : "Send email";
+  modal.hidden = false;
+  $("#scheduleDate").focus();
+};
+
+const closeSchedule = () => {
+  scheduleTarget = null;
+  $("#scheduleModal").hidden = true;
+};
+
+const onScheduleSubmit = (event) => {
+  event.preventDefault();
+  const target = scheduleTarget;
+  if (!target) return;
+  const appointmentDate = $("#scheduleDate").value;
+  const appointmentTime = $("#scheduleTime").value.slice(0, 5);
+  if (!appointmentDate || !appointmentTime) {
+    $("#scheduleError").textContent = "Choose the appointment date and time first.";
+    return;
+  }
+  closeSchedule();
+  const appointment = { appointmentDate, appointmentTime };
+  if (target.action === "email") sendApprovalEmail(target.id, appointment);
+  else changeBooking(target.id, "approved", appointment);
 };
 
 const onBookingAction = (event) => {
@@ -676,9 +746,15 @@ const onBookingAction = (event) => {
   const id = button.getAttribute("data-booking");
   const act = button.getAttribute("data-act");
   if (act === "delete") return removeBooking(id);
-  if (act === "email") return sendApprovalEmail(id, button);
+  const booking = state.bookings.find((row) => row.id === id);
+  if (act === "email") {
+    if (booking) openSchedule(booking, "email");
+    return;
+  }
   const next = button.getAttribute("data-next");
-  if (next) changeBooking(id, next);
+  if (!next) return;
+  if (next === "approved" && booking) return openSchedule(booking, "approve");
+  changeBooking(id, next);
 };
 
 const onApiBase = () => {
@@ -1089,6 +1165,14 @@ const boot = () => {
   $("#reloadBookings").addEventListener("click", loadBookings);
   $("#apiBase").addEventListener("change", onApiBase);
   $("#bookingList").addEventListener("click", onBookingAction);
+  $("#scheduleForm").addEventListener("submit", onScheduleSubmit);
+  $("#scheduleCancel").addEventListener("click", closeSchedule);
+  $("#scheduleModal").addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeSchedule();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !$("#scheduleModal").hidden) closeSchedule();
+  });
   $$(".tabs .tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       state.bookingStatus = tab.getAttribute("data-status");
