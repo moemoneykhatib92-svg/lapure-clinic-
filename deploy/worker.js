@@ -141,11 +141,37 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const formatTime12 = (time) => {
+  const [hourText, minute] = time.split(":");
+  const hour = Number(hourText);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${minute} ${suffix}`;
+};
+
 const formatAppointment = (date, time) => {
   const [year, month, day] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
-  return `${weekday}, ${day} ${MONTHS[month - 1]} ${year} at ${time}`;
+  return `${weekday}, ${day} ${MONTHS[month - 1]} ${year} at ${formatTime12(time)}`;
 };
+
+const WEEKDAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+const formatTime12Ar = (time) => {
+  const [hourText, minute] = time.split(":");
+  const hour = Number(hourText);
+  const suffix = hour >= 12 ? "مساءً" : "صباحًا";
+  return `${hour % 12 || 12}:${minute} ${suffix}`;
+};
+
+const formatAppointmentAr = (date, time) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAYS_AR[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${weekday}، ${day} ${MONTHS_AR[month - 1]} ${year} الساعة ${formatTime12Ar(time)}`;
+};
+
+const CONTACT_EN = "If you need to change your appointment, reply to this email or call us on +962 6 592 2459 or +962 77 506 0100.";
+const CONTACT_AR = "إذا أردت تغيير موعدك، أرسل ردًا على هذا البريد الإلكتروني أو اتصل بنا على ‎+962 6 592 2459 أو ‎+962 77 506 0100.";
 
 const readJson = async (request) => {
   try {
@@ -265,11 +291,16 @@ const approvalText = (booking) => {
   } else {
     lines.push(`We will contact you on ${booking.phone} to set the date and time.`, "");
   }
-  lines.push(
-    "If you need to change anything, reply to this email.",
-    "",
-    MAIL_FROM_NAME
-  );
+  lines.push(CONTACT_EN, "", MAIL_FROM_NAME, "", "----------------------------------------", "");
+  lines.push(`مرحبًا ${booking.name}،`, "");
+  lines.push("نؤكد لك أن موعدك في عيادة LaPure الطبية قد تمت الموافقة عليه.", "");
+  if (booking.interest) lines.push(`العلاج الذي استفسرت عنه: ${booking.interest}`, "");
+  if (booking.appointmentDate && booking.appointmentTime) {
+    lines.push(`موعدك: ${formatAppointmentAr(booking.appointmentDate, booking.appointmentTime)}`, "");
+  } else {
+    lines.push(`سنتواصل معك على ${booking.phone} لتحديد التاريخ والوقت.`, "");
+  }
+  lines.push(CONTACT_AR, "", "عيادة LaPure الطبية");
   return lines.join("\r\n");
 };
 
@@ -280,18 +311,50 @@ const escapeHtml = (value) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+const BRAND_HTML =
+  '<div style="text-align:center;padding:4px 0 18px;">' +
+  '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:34px;letter-spacing:4px;color:#2b2320;">LaPure</div>' +
+  '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:2px;color:#9a7d4a;margin-top:4px;">MEDICAL CLINIC &middot; عيادة طبية</div>' +
+  "</div>";
+
 const approvalHtml = (booking) => {
-  const rows = [`<p>Hello ${escapeHtml(booking.name)},</p>`];
-  rows.push("<p>This email confirms that your appointment at LaPure Medical Clinic has been approved.</p>");
-  if (booking.interest) rows.push(`<p>Treatment you asked about: ${escapeHtml(booking.interest)}</p>`);
+  const p = 'style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#332c28;"';
+  const strong = 'style="font-size:15px;color:#332c28;"';
+  const en = [`<p ${p}>Hello ${escapeHtml(booking.name)},</p>`];
+  en.push(`<p ${p}>This email confirms that your appointment at LaPure Medical Clinic has been approved.</p>`);
+  if (booking.interest) en.push(`<p ${p}>Treatment you asked about: ${escapeHtml(booking.interest)}</p>`);
   if (booking.appointmentDate && booking.appointmentTime) {
-    rows.push(`<p><strong>Your appointment:</strong> ${escapeHtml(formatAppointment(booking.appointmentDate, booking.appointmentTime))}</p>`);
+    en.push(`<p ${p}><strong>Your appointment:</strong> ${escapeHtml(formatAppointment(booking.appointmentDate, booking.appointmentTime))}</p>`);
   } else {
-    rows.push(`<p>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
+    en.push(`<p ${p}>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
   }
-  rows.push("<p>If you need to change anything, reply to this email.</p>");
-  rows.push("<p>LaPure Medical Clinic</p>");
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${rows.join("")}</body></html>`;
+  en.push(`<p ${p}>${escapeHtml(CONTACT_EN)}</p>`);
+  en.push(`<p ${p}>LaPure Medical Clinic</p>`);
+
+  const ar = [`<p ${p}>مرحبًا ${escapeHtml(booking.name)}،</p>`];
+  ar.push(`<p ${p}>نؤكد لك أن موعدك في عيادة LaPure الطبية قد تمت الموافقة عليه.</p>`);
+  if (booking.interest) ar.push(`<p ${p}>العلاج الذي استفسرت عنه: ${escapeHtml(booking.interest)}</p>`);
+  if (booking.appointmentDate && booking.appointmentTime) {
+    ar.push(`<p ${p}><strong>موعدك:</strong> ${escapeHtml(formatAppointmentAr(booking.appointmentDate, booking.appointmentTime))}</p>`);
+  } else {
+    ar.push(`<p ${p}>سنتواصل معك على ${escapeHtml(booking.phone)} لتحديد التاريخ والوقت.</p>`);
+  }
+  ar.push(`<p ${p}>${escapeHtml(CONTACT_AR)}</p>`);
+  ar.push(`<p ${p}>عيادة LaPure الطبية</p>`);
+
+  return (
+    '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+    '<body style="margin:0;padding:24px 12px;background:#f6f3ed;font-family:Arial,Helvetica,sans-serif;">' +
+    '<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e0d3;border-radius:10px;padding:26px 30px;">' +
+    BRAND_HTML +
+    `<hr style="border:0;border-top:1px solid #e6e0d3;margin:0 0 20px;">` +
+    `<div dir="ltr" lang="en">${en.join("")}</div>` +
+    `<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0;">` +
+    `<div dir="rtl" lang="ar" style="text-align:right;">${ar.join("")}</div>` +
+    `<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0 14px;">` +
+    `<p style="margin:0;text-align:center;font-size:12px;color:#8a8076;">LaPure Medical Clinic &middot; عيادة LaPure الطبية</p>` +
+    "</div></body></html>"
+  );
 };
 
 // Gmail SMTP: try port 465 (TLS) first, then port 587 (STARTTLS).

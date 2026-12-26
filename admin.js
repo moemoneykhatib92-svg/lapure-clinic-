@@ -467,6 +467,43 @@ const prettyAppointment = (date, time) => {
   });
 };
 
+const WA_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WA_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+// The admin panel may run on a 24-hour clock. Always write the time as 2:15 PM.
+const whatsappWhen = (date, time) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hourText, minute] = time.split(":");
+  const value = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(value.getTime())) return `${date} ${time}`;
+  const hour = Number(hourText);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const weekday = WA_WEEKDAYS[value.getUTCDay()];
+  return `${weekday}, ${day} ${WA_MONTHS[month - 1]} ${year} at ${hour % 12 || 12}:${minute} ${suffix}`;
+};
+
+// Turn a local phone number like 0791234567 into the WhatsApp number 962791234567.
+const waNumber = (phone) => {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (!digits) return "";
+  if (digits.startsWith("962")) return digits.length >= 12 && digits.length <= 15 ? digits : "";
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length >= 7 && digits.length <= 9) digits = "962" + digits;
+  return digits.length >= 10 && digits.length <= 15 ? digits : "";
+};
+
+const waMessage = (booking) => {
+  const when = whatsappWhen(booking.appointmentDate, booking.appointmentTime);
+  return (
+    `Hello ${booking.name}, your appointment at LaPure Medical Clinic is confirmed for ${when}. ` +
+    "If you need to change your appointment, reply to this message or call us on +962 6 592 2459 or +962 77 506 0100."
+  );
+};
+
 const initialsOf = (name) => {
   const letters = String(name || "")
     .trim()
@@ -503,6 +540,20 @@ const bookingCard = (booking) => {
         text: booking.emailedAt ? "Send approval email again" : "Send approval email",
       })
     );
+    if (booking.appointmentDate && booking.appointmentTime) {
+      const number = waNumber(booking.phone);
+      if (number) {
+        actions.push(
+          make("a", {
+            class: "btn btn-wa",
+            href: `https://wa.me/${number}?text=${encodeURIComponent(waMessage(booking))}`,
+            target: "_blank",
+            rel: "noopener",
+            text: "Send WhatsApp",
+          })
+        );
+      }
+    }
   }
   if (booking.status !== "pending") {
     actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-next": "pending", text: "Back to requests" }));
