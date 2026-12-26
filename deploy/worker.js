@@ -151,6 +151,16 @@ const listBookings = async (env, headers) => {
   return json({ bookings: rows }, 200, headers);
 };
 
+const approvalErrorText = (error) => {
+  const stage = error && error.stage;
+  const code = error && error.code;
+  if (code === 535 || stage === "auth") {
+    return "Gmail refused the login. Check the app password in the site secret SMTP_PASS. Use a Gmail app password, not the normal account password.";
+  }
+  if (stage === "connect") return "The site could not reach smtp.gmail.com. Try again in a minute.";
+  return "The email could not be sent. Check the internet connection and the Gmail app password.";
+};
+
 const setStatus = async (request, env, headers) => {
   const body = await readJson(request);
   const id = clean(body && body.id, 80);
@@ -158,11 +168,40 @@ const setStatus = async (request, env, headers) => {
   const note = clean(body && body.note, MAX.note);
   if (!id || !STATUSES.has(status)) return json({ error: "Bad request" }, 400, headers);
 
+  const row = await env.DB.prepare(`SELECT * FROM bookings WHERE id = ?`).bind(id).first();
+  if (!row) return json({ error: "Not found" }, 404, headers);
+  const booking = toBooking(row);
+
   const decidedAt = status === "pending" ? "" : new Date().toISOString();
   await env.DB.prepare(`UPDATE bookings SET status = ?, note = ?, decided_at = ? WHERE id = ?`)
     .bind(status, note, decidedAt, id)
     .run();
-  return json({ ok: true }, 200, headers);
+
+  if (status !== "approved" || booking.emailedAt) {
+    return json({ ok: true, status }, 200, headers);
+  }
+  if (!isEmail(booking.email)) {
+    return json({ ok: true, status, emailError: "This booking has no valid email address." }, 200, headers);
+  }
+  if (!env.SMTP_PASS) {
+    return json(
+      { ok: true, status, emailError: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." },
+      200,
+      headers
+    );
+  }
+
+  try {
+    booking.status = status;
+    await deliverApprovalEmail(env, booking.email, approvalText(booking), approvalHtml(booking));
+  } catch (error) {
+    console.error("Approval email failed:", error && error.stage, error && error.code, error && error.message);
+    return json({ ok: true, status, emailError: approvalErrorText(error) }, 200, headers);
+  }
+
+  const emailedAt = new Date().toISOString();
+  await env.DB.prepare(`UPDATE bookings SET emailed_at = ? WHERE id = ?`).bind(emailedAt, id).run();
+  return json({ ok: true, status, emailedAt }, 200, headers);
 };
 
 const approvalText = (booking) => {
@@ -183,8 +222,25 @@ const approvalText = (booking) => {
   return lines.join("\r\n");
 };
 
+const escapeHtml = (value) =>
+  String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const approvalHtml = (booking) => {
+  const rows = [`<p>Hello ${escapeHtml(booking.name)},</p>`];
+  rows.push("<p>This email confirms that your appointment at LaPure Medical Clinic has been approved.</p>");
+  if (booking.interest) rows.push(`<p>Treatment you asked about: ${escapeHtml(booking.interest)}</p>`);
+  rows.push(`<p>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
+  rows.push("<p>If you need to change anything, reply to this email.</p>");
+  rows.push("<p>LaPure Medical Clinic</p>");
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${rows.join("")}</body></html>`;
+};
+
 // Gmail SMTP: try port 465 (TLS) first, then port 587 (STARTTLS).
-const deliverApprovalEmail = async (env, to, text) => {
+const deliverApprovalEmail = async (env, to, text, html) => {
   const { connect } = await import("cloudflare:sockets");
   const user = String(env.SMTP_USER || MAIL_FROM).trim();
   const pass = String(env.SMTP_PASS || "").replace(/\s+/g, "");
@@ -207,6 +263,7 @@ const deliverApprovalEmail = async (env, to, text) => {
         to,
         subject: APPROVAL_SUBJECT,
         text,
+        html,
       });
       return;
     } catch (error) {
@@ -242,18 +299,12 @@ const sendApprovalEmail = async (request, env, headers) => {
   }
 
   try {
-    await deliverApprovalEmail(env, booking.email, approvalText(booking));
+    await deliverApprovalEmail(env, booking.email, approvalText(booking), approvalHtml(booking));
   } catch (error) {
     const stage = error && error.stage;
     const code = error && error.code;
     console.error("Approval email failed:", stage, code, error && error.message);
-    let text = "The email could not be sent. Check the internet connection and the Gmail app password.";
-    if (code === 535 || stage === "auth") {
-      text = "Gmail refused the login. Check the app password in the site secret SMTP_PASS. Use a Gmail app password, not the normal account password.";
-    } else if (stage === "connect") {
-      text = "The site could not reach smtp.gmail.com. Try again in a minute.";
-    }
-    return json({ error: text }, 502, headers);
+    return json({ error: approvalErrorText(error) }, 502, headers);
   }
 
   const emailedAt = new Date().toISOString();

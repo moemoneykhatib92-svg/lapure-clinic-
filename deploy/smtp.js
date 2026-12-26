@@ -105,23 +105,48 @@ const openSession = (socket) => {
   return { readReply, command, sendData, detach };
 };
 
-export const buildMessage = ({ from, fromName, to, subject, text }) => {
-  const body = wrap76(base64(text));
+export const buildMessage = ({ from, fromName, to, subject, text, html }) => {
+  const domain = String(from).split("@")[1] || "gmail.com";
   const headers = [
     `From: "${fromName}" <${from}>`,
     `To: <${to}>`,
+    `Reply-To: "${fromName}" <${from}>`,
     `Subject: ${encodeHeader(subject)}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${crypto.randomUUID()}@lapure-clinic>`,
+    `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+    `Organization: ${encodeHeader(fromName)}`,
     "MIME-Version: 1.0",
+  ];
+  if (html) {
+    const boundary = `lapure-${crypto.randomUUID()}`;
+    headers.push(
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrap76(base64(text)),
+      `--${boundary}`,
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrap76(base64(html)),
+      `--${boundary}--`
+    );
+    return headers.join("\r\n");
+  }
+  headers.push(
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
-  ];
-  return headers.join("\r\n") + "\r\n\r\n" + body;
+    "",
+    wrap76(base64(text))
+  );
+  return headers.join("\r\n");
 };
 
 // Sends one plain text email.
-// options: connect, host, port, secure ("on" | "starttls"), user, pass, from, fromName, to, subject, text, timeoutMs
+// options: connect, host, port, secure ("on" | "starttls"), user, pass, from, fromName, to, subject, text, html, timeoutMs
 export async function smtpSendMail(options) {
   const {
     connect,
@@ -135,6 +160,7 @@ export async function smtpSendMail(options) {
     to,
     subject,
     text,
+    html,
     timeoutMs = 20000,
   } = options || {};
 
@@ -191,7 +217,7 @@ export async function smtpSendMail(options) {
     const data = await session.command("DATA", timeoutMs, "data");
     if (data.code !== 354) fail(data, "data", "Server refused DATA.");
 
-    const message = buildMessage({ from, fromName, to, subject, text });
+    const message = buildMessage({ from, fromName, to, subject, text, html });
     const sent = await withTimeout(session.sendData(message), timeoutMs, "data");
     if (sent.code !== 250) fail(sent, "data", "Server refused the message.");
 

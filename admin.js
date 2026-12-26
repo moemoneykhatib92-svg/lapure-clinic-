@@ -607,14 +607,26 @@ const changeBooking = async (id, status) => {
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
       body: JSON.stringify({ id, status }),
     });
-    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
     const booking = state.bookings.find((row) => row.id === id);
     if (booking) {
       booking.status = status;
       booking.decidedAt = status === "pending" ? "" : new Date().toISOString();
+      if (data.emailedAt) booking.emailedAt = data.emailedAt;
     }
     renderBookings();
-    loadBookings();
+    if (status === "approved") {
+      if (data.emailedAt) {
+        setNote(`Approved. Approval email sent to ${booking ? booking.email : "the customer"}.`, "good");
+      } else if (data.emailError) {
+        setNote(`Approved, but the email did not send. ${data.emailError}`, "bad");
+      } else {
+        loadBookings();
+      }
+    } else {
+      loadBookings();
+    }
   } catch (error) {
     setNote(`Could not change that booking (${error.message}).`, "bad");
   }

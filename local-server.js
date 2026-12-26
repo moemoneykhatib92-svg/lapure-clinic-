@@ -65,7 +65,24 @@ const approvalText = (booking) => {
   return lines.join("\r\n");
 };
 
-const deliverApprovalEmail = async (to, text) => {
+const escapeHtml = (value) =>
+  String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const approvalHtml = (booking) => {
+  const rows = [`<p>Hello ${escapeHtml(booking.name)},</p>`];
+  rows.push("<p>This email confirms that your appointment at LaPure Medical Clinic has been approved.</p>");
+  if (booking.interest) rows.push(`<p>Treatment you asked about: ${escapeHtml(booking.interest)}</p>`);
+  rows.push(`<p>We will contact you on ${escapeHtml(booking.phone)} to set the date and time.</p>`);
+  rows.push("<p>If you need to change anything, reply to this email.</p>");
+  rows.push("<p>LaPure Medical Clinic</p>");
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${rows.join("")}</body></html>`;
+};
+
+const deliverApprovalEmail = async (to, text, html) => {
   const user = String(process.env.SMTP_USER || MAIL_FROM).trim();
   const pass = String(process.env.SMTP_PASS || "").replace(/\s+/g, "");
   const attempts = [
@@ -87,6 +104,7 @@ const deliverApprovalEmail = async (to, text) => {
         to,
         subject: APPROVAL_SUBJECT,
         text,
+        html,
       });
       return;
     } catch (error) {
@@ -221,8 +239,40 @@ const handleApi = async (request, pathname) => {
     row.status = status;
     row.note = note;
     row.decidedAt = status === "pending" ? "" : new Date().toISOString();
+
+    if (status !== "approved" || row.emailedAt) {
+      await writeBookings(rows);
+      return json({ ok: true, status }, 200);
+    }
+    if (!isEmail(row.email)) {
+      await writeBookings(rows);
+      return json({ ok: true, status, emailError: "This booking has no valid email address." }, 200);
+    }
+    if (!process.env.SMTP_PASS) {
+      await writeBookings(rows);
+      return json(
+        { ok: true, status, emailError: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." },
+        200
+      );
+    }
+    try {
+      await deliverApprovalEmail(row.email, approvalText(row), approvalHtml(row));
+    } catch (error) {
+      console.error("Approval email failed:", error && error.stage, error && error.code, error && error.message);
+      const stage = error && error.stage;
+      const code = error && error.code;
+      let text = "The email could not be sent. Check the internet connection and the Gmail app password.";
+      if (code === 535 || stage === "auth") {
+        text = "Gmail refused the login. Check the app password in SMTP_PASS. Use a Gmail app password, not the normal account password.";
+      } else if (stage === "connect") {
+        text = "The site could not reach smtp.gmail.com. Try again in a minute.";
+      }
+      await writeBookings(rows);
+      return json({ ok: true, status, emailError: text }, 200);
+    }
+    row.emailedAt = new Date().toISOString();
     await writeBookings(rows);
-    return json({ ok: true }, 200);
+    return json({ ok: true, status, emailedAt: row.emailedAt }, 200);
   }
 
   if (pathname === "/api/bookings/approve-email" && request.method === "POST") {
@@ -238,7 +288,7 @@ const handleApi = async (request, pathname) => {
       return json({ error: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." }, 503);
     }
     try {
-      await deliverApprovalEmail(row.email, approvalText(row));
+      await deliverApprovalEmail(row.email, approvalText(row), approvalHtml(row));
     } catch (error) {
       console.error("Approval email failed:", error && error.stage, error && error.code, error && error.message);
       const stage = error && error.stage;
