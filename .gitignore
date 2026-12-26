@@ -5,3 +5,4 @@ deploy/local-bookings.json
 deploy/local-mails.json
 deploy/.admin-key
 .DS_Store
+.smtp-pass
