@@ -4,8 +4,12 @@
 // If it is not set, the local-only key "local-admin" is used.
 
 import fs from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
+import tls from "node:tls";
+import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { smtpSendMail } from "./deploy/smtp.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.LAPURE_PORT || 4181);
@@ -14,6 +18,86 @@ const MAILS_FILE = path.join(ROOT, "deploy", "local-mails.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "local-admin";
 const STATUSES = new Set(["pending", "approved", "declined"]);
 const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
+const MAIL_FROM = "moemoneykhatib92@gmail.com";
+const MAIL_FROM_NAME = "LaPure Medical Clinic";
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const APPROVAL_SUBJECT = "Your appointment at LaPure Medical Clinic is approved";
+
+// Gives the shared SMTP client a socket with readable/writable streams.
+const wrapNodeSocket = (raw, hostname) => ({
+  readable: Readable.toWeb(raw),
+  writable: Writable.toWeb(raw),
+  opened: new Promise((resolve, reject) => {
+    raw.once("secureConnect", () => resolve({ remoteAddress: raw.remoteAddress }));
+    raw.once("connect", () => resolve({ remoteAddress: raw.remoteAddress }));
+    raw.once("error", reject);
+  }),
+  close: async () => {
+    raw.destroy();
+  },
+  startTls: () => wrapNodeSocket(tls.connect({ socket: raw, servername: hostname }), hostname),
+});
+
+const nodeConnect = ({ hostname, port }, options = {}) => {
+  const raw =
+    options.secureTransport === "on"
+      ? tls.connect({ host: hostname, port, servername: hostname })
+      : net.connect({ host: hostname, port });
+  raw.on("error", () => {});
+  return wrapNodeSocket(raw, hostname);
+};
+
+const approvalText = (booking) => {
+  const lines = [
+    `Hello ${booking.name},`,
+    "",
+    "This email confirms that your appointment at LaPure Medical Clinic has been approved.",
+    "",
+  ];
+  if (booking.interest) lines.push(`Treatment you asked about: ${booking.interest}`, "");
+  lines.push(
+    `We will contact you on ${booking.phone} to set the date and time.`,
+    "",
+    "If you need to change anything, reply to this email.",
+    "",
+    MAIL_FROM_NAME
+  );
+  return lines.join("\r\n");
+};
+
+const deliverApprovalEmail = async (to, text) => {
+  const user = String(process.env.SMTP_USER || MAIL_FROM).trim();
+  const pass = String(process.env.SMTP_PASS || "").replace(/\s+/g, "");
+  const attempts = [
+    { port: 465, secure: "on" },
+    { port: 587, secure: "starttls" },
+  ];
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      await smtpSendMail({
+        connect: nodeConnect,
+        host: SMTP_HOST,
+        port: attempt.port,
+        secure: attempt.secure,
+        user,
+        pass,
+        from: MAIL_FROM,
+        fromName: MAIL_FROM_NAME,
+        to,
+        subject: APPROVAL_SUBJECT,
+        text,
+      });
+      return;
+    } catch (error) {
+      lastError = error;
+      const stage = error && error.stage;
+      const canRetry = stage === "connect" || stage === "greeting";
+      if (!canRetry) break;
+    }
+  }
+  throw lastError || new Error("Mail failed.");
+};
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -112,6 +196,7 @@ const handleApi = async (request, pathname) => {
       status: "pending",
       note: "",
       decidedAt: "",
+      emailedAt: "",
     };
     rows.unshift(record);
     await writeBookings(rows);
@@ -138,6 +223,37 @@ const handleApi = async (request, pathname) => {
     row.decidedAt = status === "pending" ? "" : new Date().toISOString();
     await writeBookings(rows);
     return json({ ok: true }, 200);
+  }
+
+  if (pathname === "/api/bookings/approve-email" && request.method === "POST") {
+    const body = await readBody(request);
+    const id = clean(body && body.id, 80);
+    if (!id) return json({ error: "Bad request" }, 400);
+    const rows = await readBookings();
+    const row = rows.find((item) => item.id === id);
+    if (!row) return json({ error: "Booking not found." }, 404);
+    if (row.status !== "approved") return json({ error: "Approve this booking before you send the email." }, 400);
+    if (!isEmail(row.email)) return json({ error: "This booking has no valid email address." }, 400);
+    if (!process.env.SMTP_PASS) {
+      return json({ error: "Mail is not set up yet. Add the Gmail app password as the site secret SMTP_PASS." }, 503);
+    }
+    try {
+      await deliverApprovalEmail(row.email, approvalText(row));
+    } catch (error) {
+      console.error("Approval email failed:", error && error.stage, error && error.code, error && error.message);
+      const stage = error && error.stage;
+      const code = error && error.code;
+      let text = "The email could not be sent. Check the internet connection and the Gmail app password.";
+      if (code === 535 || stage === "auth") {
+        text = "Gmail refused the login. Check the app password in SMTP_PASS. Use a Gmail app password, not the normal account password.";
+      } else if (stage === "connect") {
+        text = "The site could not reach smtp.gmail.com. Try again in a minute.";
+      }
+      return json({ error: text }, 502);
+    }
+    row.emailedAt = new Date().toISOString();
+    await writeBookings(rows);
+    return json({ ok: true, emailedAt: row.emailedAt }, 200);
   }
 
   if (pathname === "/api/bookings/delete" && request.method === "POST") {

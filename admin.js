@@ -479,6 +479,17 @@ const bookingCard = (booking) => {
   if (booking.status !== "declined") {
     actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-next": "declined", text: "Decline" }));
   }
+  if (booking.status === "approved") {
+    actions.push(
+      make("button", {
+        type: "button",
+        class: booking.emailedAt ? "btn btn-quiet" : "btn btn-solid",
+        "data-booking": booking.id,
+        "data-act": "email",
+        text: booking.emailedAt ? "Send approval email again" : "Send approval email",
+      })
+    );
+  }
   if (booking.status !== "pending") {
     actions.push(make("button", { type: "button", class: "btn btn-quiet", "data-booking": booking.id, "data-next": "pending", text: "Back to requests" }));
   }
@@ -498,6 +509,12 @@ const bookingCard = (booking) => {
     facts.push(make("div", { class: "fact" }, [
       make("span", { class: "fact-label", text: "Interested in" }),
       make("span", { text: booking.interest }),
+    ]));
+  }
+  if (booking.emailedAt) {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Approval email" }),
+      make("span", { text: `Sent ${new Date(booking.emailedAt).toLocaleString()}` }),
     ]));
   }
 
@@ -619,12 +636,35 @@ const removeBooking = async (id) => {
   }
 };
 
+const sendApprovalEmail = async (id, button) => {
+  const booking = state.bookings.find((row) => row.id === id);
+  if (!booking) return;
+  if (button) button.disabled = true;
+  setNote(`Sending the approval email to ${booking.email}…`, "loading");
+  try {
+    const response = await fetch(apiUrl("/api/bookings/approve-email"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ id }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
+    booking.emailedAt = data.emailedAt || new Date().toISOString();
+    renderBookings();
+    setNote(`Approval email sent to ${booking.email}.`, "good");
+  } catch (error) {
+    if (button) button.disabled = false;
+    setNote(`Could not send the email. ${error.message}`, "bad");
+  }
+};
+
 const onBookingAction = (event) => {
   const button = event.target.closest("button[data-booking]");
   if (!button) return;
   const id = button.getAttribute("data-booking");
   const act = button.getAttribute("data-act");
   if (act === "delete") return removeBooking(id);
+  if (act === "email") return sendApprovalEmail(id, button);
   const next = button.getAttribute("data-next");
   if (next) changeBooking(id, next);
 };

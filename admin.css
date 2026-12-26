@@ -564,7 +564,9 @@ textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outlin
   border-top: 1px solid rgba(29, 42, 35, 0.08);
 }
 .booking-actions .btn { padding: 8px 16px; font-size: 0.68rem; }
+.booking-actions .btn[data-act="email"] { border-color: var(--green, #22312a); }
 .booking-actions .btn[data-act="delete"] { margin-left: auto; }
+.booking-hint { margin: -8px 0 18px; }
 .booking-actions .btn[data-act="delete"]:hover { border-color: #a14634; color: #a14634; }
 
 .empty {
