@@ -11,7 +11,7 @@ The site has English and Arabic text, an appointment request form, a social phot
 - **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, and contact sections.
 - **English and Arabic** — a language button switches all text between English and Arabic.
 - **Appointment form** — sends the request to the live booking service. The clinic sees it in the admin panel.
-- **Social slideshow** — four photos from a pool of Instagram and Facebook photos. One photo changes every 60 seconds, and the link goes to the page that matches the photo.
+- **Social slideshow** — four photos from a pool of Instagram and Facebook photos. One photo changes every 60 seconds, and the link goes to the page that matches the photo. The page asks the booking service for the newest clinic photos when it opens and every 5 minutes after that. New photos replace the pool and go into rotation.
 - **Admin panel** (`admin.html`) — Dashboard, Bookings, Text, Social photos, Page images, and Settings.
   - Text: every line in English and Arabic, saved in `content.json`.
   - Social photos: the photo pool, order, alt text, and crop focus.
@@ -70,6 +70,9 @@ The booking service has these routes:
 | `POST` | `/api/bookings/status` | Admin only | Sets a booking to `pending`, `approved`, or `declined`. Approving also sends the approval email. Accepts `appointmentDate` (`YYYY-MM-DD`) and `appointmentTime` (`HH:MM`) for the email. |
 | `POST` | `/api/bookings/approve-email` | Admin only | Sends the approval email again for an approved booking. Accepts `appointmentDate` and `appointmentTime` for the email. |
 | `POST` | `/api/bookings/delete` | Admin only | Deletes a booking |
+| `GET` | `/api/social` | Anyone (the site) | Newest photos from the clinic's Instagram and Facebook |
+| `GET` | `/api/social/image?id=...` | Anyone (the site) | Serves one social photo through the site |
+| `POST` | `/api/social/refresh` | Admin only | Checks Instagram and Facebook for new photos now |
 
 Admin routes need the header `x-admin-key` with the admin key.
 
@@ -84,6 +87,6 @@ On the hosted site, the booking service is `deploy/worker.js`. It stores booking
 
 ## Notes
 
-- The site does not download Facebook photos by itself. Facebook blocks direct requests from the site and its photo links expire. Facebook photos are copied into `images/social/` and added to the photo pool in `content.json`.
+- **Social updates** — the booking service checks the clinic's Instagram and Facebook through the Meta Graph API. It checks at most once every 15 minutes and keeps the newest 6 Instagram photos and newest 6 Facebook photos (30 of each are stored). It needs these Worker secrets: `SOCIAL_TOKEN` (long-lived Facebook Page access token with `pages_read_engagement`, `pages_show_list` and `instagram_basic`), `FB_PAGE_ID` (Facebook Page ID), and `IG_USER_ID` (Instagram Business account ID linked to the page). Without them, the slideshow uses the photos in `content.json`. While the service returns photos, they replace the `content.json` pool in the social section. Photo links from Instagram and Facebook expire, so the service serves each photo through `/api/social/image` and gets a fresh link when needed.
 - The slideshow stops when the browser tab is hidden or when the visitor's system asks for less motion.
 - Booking requests include the patient's name, phone, email, and note. Keep the admin key private and do not commit booking data.

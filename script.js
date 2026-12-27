@@ -390,115 +390,208 @@ const IG_PHOTOS = [
 const igTiles = Array.from(document.querySelectorAll("#social .social-tile"));
 let slideshowStarted = false;
 
-const startSocialSlideshow = () => {
-  if (slideshowStarted || igTiles.length < 2) return;
-  const rawPhotos =
-    CONTENT && Array.isArray(CONTENT.photos) && CONTENT.photos.length > 1
-      ? CONTENT.photos
-      : IG_PHOTOS;
-  const photoKey = (src) => String(src || "").trim().replace(/^\.?\//, "").replace(/\/+$/, "").toLowerCase();
-  const seenSources = new Set();
-  const photos = rawPhotos.filter((photo) => {
+// Live social photos: the booking service checks the clinic's Instagram and
+// Facebook through the Meta Graph API and keeps the newest photos. The page
+// asks for them when it opens and then every 5 minutes while the tab is visible.
+const SOCIAL_ORIGIN = /(^|\.)freebuff\.site$/i.test(location.hostname)
+  ? ""
+  : "https://lapure-clinic-31c711.freebuff.site";
+const SOCIAL_API = SOCIAL_ORIGIN + "/api/social";
+const SOCIAL_CHECK_MS = 5 * 60 * 1000;
+
+let socialSynced = [];
+let socialSeen = null;
+let socialPhotos = [];
+let socialDeck = [];
+let socialShown = new Set();
+let socialFetching = false;
+let socialFetchedAt = 0;
+let socialInView = true;
+let socialCalm = false;
+
+const photoKey = (src) => {
+  const value = String(src || "").trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      return (url.hostname.replace(/^www\./i, "") + url.pathname).replace(/\/+$/, "").toLowerCase();
+    } catch (error) {
+      return value.toLowerCase();
+    }
+  }
+  return value.replace(/^\.?\//, "").replace(/\/+$/, "").toLowerCase();
+};
+
+const localSocialPhotos = () =>
+  CONTENT && Array.isArray(CONTENT.photos) && CONTENT.photos.length > 1 ? CONTENT.photos : IG_PHOTOS;
+
+// Newest social photos replace the section pool when the service has them.
+// The content.json pool stays in use until then.
+const mergeSocialPhotos = () => {
+  const source = socialSynced.length ? socialSynced : localSocialPhotos();
+  const seen = new Set();
+  socialPhotos = source.filter((photo) => {
     const key = photoKey(photo && photo.src);
-    if (!key || seenSources.has(key)) return false;
-    seenSources.add(key);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
+  socialDeck = [];
+};
+
+const shufflePhotos = (list) => {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const swap = out[i];
+    out[i] = out[j];
+    out[j] = swap;
+  }
+  return out;
+};
+
+const nextPhoto = () => {
+  if (!socialDeck.length) socialDeck = shufflePhotos(socialPhotos);
+  let index = socialDeck.findIndex((photo) => !socialShown.has(photo.src));
+  if (index < 0) {
+    socialDeck = shufflePhotos(socialPhotos);
+    index = socialDeck.findIndex((photo) => !socialShown.has(photo.src));
+  }
+  if (index < 0) return null;
+  return socialDeck.splice(index, 1)[0];
+};
+
+const setTileLink = (tile, photo) => {
+  const onFacebook = photo.platform === "fb" || String(photo.src || "").indexOf("images/social/fb-") === 0;
+  tile.href = photo.link || (onFacebook ? "https://www.facebook.com/La.pureclinic/" : "https://www.instagram.com/la.pureclinic/");
+  tile.setAttribute("aria-label", onFacebook ? "LaPure on Facebook" : "LaPure on Instagram");
+};
+
+const changeTile = (tile, picked) => {
+  if (tile.dataset.busy === "1") return;
+  const current = tile.querySelector("img.is-active");
+  const back = tile.querySelector("img:not(.is-active)");
+  if (!current || !back) return;
+
+  const photo = picked || nextPhoto();
+  if (!photo) return;
+
+  let revealed = false;
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    back.classList.add("is-active");
+    back.setAttribute("aria-hidden", "false");
+    current.classList.remove("is-active");
+    current.setAttribute("aria-hidden", "true");
+    socialShown.delete(current.getAttribute("src"));
+    socialShown.add(photo.src);
+    current.removeAttribute("src");
+    current.setAttribute("alt", "");
+    setTileLink(tile, photo);
+    tile.dataset.busy = "0";
+  };
+
+  tile.dataset.busy = "1";
+  back.style.objectPosition = photo.pos || "50% 50%";
+  back.alt = photo.alt || "";
+  back.onload = reveal;
+  back.onerror = () => {
+    tile.dataset.busy = "0";
+    back.onload = null;
+    back.onerror = null;
+  };
+  back.src = photo.src;
+  if (back.complete && back.naturalWidth) reveal();
+};
+
+const applySocialPhotos = (list) => {
+  const incoming = (Array.isArray(list) ? list : [])
+    .filter((photo) => photo && typeof photo.src === "string" && photo.src)
+    .map((photo) => ({
+      src: /^\/api\//.test(photo.src) ? SOCIAL_ORIGIN + photo.src : photo.src,
+      pos: photo.pos || "50% 50%",
+      alt: photo.alt || "",
+      link: photo.link || "",
+      platform: photo.platform === "fb" ? "fb" : "ig",
+    }));
+  const keys = new Set(incoming.map((photo) => photoKey(photo.src)));
+  const added = incoming.filter((photo) => !socialSeen || !socialSeen.has(photoKey(photo.src)));
+  socialSeen = keys;
+  if (!added.length && incoming.length === socialSynced.length) return;
+
+  socialSynced = incoming;
+  mergeSocialPhotos();
+  added.slice(0, 8).forEach((photo) => {
+    const preload = new Image();
+    preload.src = photo.src;
+  });
+  // Show the newest photo now. Then it joins the slideshow pool.
+  if (added.length && slideshowStarted && !socialCalm && !document.hidden && socialInView) {
+    changeTile(igTiles[Math.floor(Math.random() * igTiles.length)], added[0]);
+  }
+};
+
+const checkSocialPhotos = async () => {
+  if (socialFetching) return;
+  if (socialFetchedAt && Date.now() - socialFetchedAt < SOCIAL_CHECK_MS) return;
+  socialFetching = true;
+  socialFetchedAt = Date.now();
+  try {
+    const response = await fetch(SOCIAL_API, { cache: "no-store", headers: { accept: "application/json" } });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data && Array.isArray(data.photos)) applySocialPhotos(data.photos);
+  } catch (error) {
+    /* no social service here — the content.json photos stay */
+  } finally {
+    socialFetching = false;
+  }
+};
+
+const startSocialUpdates = () => {
+  checkSocialPhotos();
+  setInterval(() => {
+    if (!document.hidden) checkSocialPhotos();
+  }, 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkSocialPhotos();
+  });
+};
+
+const startSocialSlideshow = () => {
+  mergeSocialPhotos();
+  if (slideshowStarted || igTiles.length < 2) return;
   const settings = (CONTENT && CONTENT.settings) || {};
   if (settings.slideshow === false) return;
 
   const intervalMs = Math.max(1500, Number(settings.intervalMs) || 3600);
   slideshowStarted = true;
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const shown = new Set(
-    igTiles.map((tile) => tile.querySelector("img.is-active").getAttribute("src"))
+  socialCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  socialShown = new Set(
+    igTiles
+      .map((tile) => tile.querySelector("img.is-active"))
+      .filter(Boolean)
+      .map((img) => img.getAttribute("src"))
   );
-  let deck = [];
 
-  const shuffle = (list) => {
-    const out = list.slice();
-    for (let i = out.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const swap = out[i];
-      out[i] = out[j];
-      out[j] = swap;
-    }
-    return out;
-  };
-
-  const nextPhoto = () => {
-    if (!deck.length) deck = shuffle(photos);
-    let index = deck.findIndex((photo) => !shown.has(photo.src));
-    if (index < 0) {
-      deck = shuffle(photos);
-      index = deck.findIndex((photo) => !shown.has(photo.src));
-    }
-    if (index < 0) return null;
-    return deck.splice(index, 1)[0];
-  };
-
-  const setTileLink = (tile, photo) => {
-    const onFacebook = photo.src.indexOf("images/social/fb-") === 0;
-    tile.href = onFacebook ? "https://www.facebook.com/La.pureclinic/" : "https://www.instagram.com/la.pureclinic/";
-    tile.setAttribute("aria-label", onFacebook ? "LaPure on Facebook" : "LaPure on Instagram");
-  };
-
-  const changeTile = (tile) => {
-    if (tile.dataset.busy === "1") return;
-    const current = tile.querySelector("img.is-active");
-    const back = tile.querySelector("img:not(.is-active)");
-    if (!current || !back) return;
-
-    const photo = nextPhoto();
-    if (!photo) return;
-
-    let revealed = false;
-    const reveal = () => {
-      if (revealed) return;
-      revealed = true;
-      back.classList.add("is-active");
-      back.setAttribute("aria-hidden", "false");
-      current.classList.remove("is-active");
-      current.setAttribute("aria-hidden", "true");
-      shown.delete(current.getAttribute("src"));
-      shown.add(photo.src);
-      current.removeAttribute("src");
-      current.setAttribute("alt", "");
-      setTileLink(tile, photo);
-      tile.dataset.busy = "0";
-    };
-
-    tile.dataset.busy = "1";
-    back.style.objectPosition = photo.pos;
-    back.alt = photo.alt;
-    back.onload = reveal;
-    back.onerror = () => {
-      tile.dataset.busy = "0";
-      back.onload = null;
-      back.onerror = null;
-    };
-    back.src = photo.src;
-    if (back.complete && back.naturalWidth) reveal();
-  };
-
-  if (!calm) {
-    let inView = true;
-
+  if (!socialCalm) {
+    socialInView = true;
     if ("IntersectionObserver" in window) {
       new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
-          inView = entry.isIntersecting;
+          socialInView = entry.isIntersecting;
         });
       }).observe(document.getElementById("social"));
     }
 
     setInterval(() => {
-      if (document.hidden || !inView) return;
+      if (document.hidden || !socialInView) return;
       changeTile(igTiles[Math.floor(Math.random() * igTiles.length)]);
     }, intervalMs);
 
     setTimeout(() => {
-      photos.forEach((photo) => {
+      socialPhotos.forEach((photo) => {
         const preload = new Image();
         preload.src = photo.src;
       });
@@ -720,6 +813,7 @@ const loadContent = async () => {
     /* content.json missing — the text already in the page stays */
   }
   startSocialSlideshow();
+  startSocialUpdates();
 };
 
 loadContent();

@@ -12,6 +12,19 @@ const SMTP_HOST = "smtp.gmail.com";
 const APPROVAL_SUBJECT = "Your appointment at LaPure Medical Clinic is approved";
 const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
 
+// Social photos: the Worker checks the clinic's Instagram and Facebook through
+// the Meta Graph API and keeps the newest photos in D1.
+// Secrets: SOCIAL_TOKEN (Page access token), FB_PAGE_ID, IG_USER_ID.
+const GRAPH_API = "https://graph.facebook.com/v27.0";
+const SOCIAL_CHECK_MS = 15 * 60 * 1000;
+const SOCIAL_KEEP_PER_PLATFORM = 30;
+const SOCIAL_SEND_PER_PLATFORM = 6;
+const SOCIAL_IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "fbsbx.com"];
+const SOCIAL_PAGE_LINKS = {
+  ig: "https://www.instagram.com/la.pureclinic/",
+  fb: "https://www.facebook.com/La.pureclinic/",
+};
+
 let schemaReady = false;
 
 const json = (body, status = 200, headers = {}) =>
@@ -60,6 +73,26 @@ const ensureSchema = async (env) => {
   ).run();
   await env.DB.prepare(
     `CREATE UNIQUE INDEX IF NOT EXISTS mails_email_idx ON mails (email)`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS social_photos (
+      id TEXT PRIMARY KEY,
+      platform TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      link TEXT,
+      alt TEXT,
+      posted_at TEXT,
+      synced_at TEXT NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS social_photos_platform_idx ON social_photos (platform, posted_at)`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS social_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    )`
   ).run();
   const bookingColumns = await env.DB.prepare(`PRAGMA table_info(bookings)`).all();
   const bookingColumnNames = new Set((bookingColumns.results || []).map((column) => column.name));
@@ -491,6 +524,287 @@ const deleteMail = async (request, env, headers) => {
   return json({ ok: true }, 200, headers);
 };
 
+/* ---------- Social photos: newest pictures from Instagram and Facebook ---------- */
+
+const socialConfigured = (env) =>
+  Boolean(String(env.SOCIAL_TOKEN || "").trim() && (String(env.IG_USER_ID || "").trim() || String(env.FB_PAGE_ID || "").trim()));
+
+const socialAlt = (text, platform) => {
+  const value = String(text || "").replace(/\s+/g, " ").trim();
+  if (!value) {
+    return platform === "ig"
+      ? "Instagram photo from LaPure Medical Clinic"
+      : "Facebook photo from LaPure Medical Clinic";
+  }
+  return value.length > 140 ? value.slice(0, 139).trimEnd() + "…" : value;
+};
+
+const toIso = (value) => {
+  const time = Date.parse(value || "");
+  return Number.isFinite(time) ? new Date(time).toISOString() : new Date().toISOString();
+};
+
+const graphGet = async (path, token) => {
+  const response = await fetch(GRAPH_API + path, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+  });
+  let body = null;
+  try {
+    body = await response.json();
+  } catch (error) {
+    body = null;
+  }
+  if (!response.ok) {
+    const message = (body && body.error && body.error.message) || `Social API error ${response.status}`;
+    throw new Error(String(message).slice(0, 200));
+  }
+  return body || {};
+};
+
+const readInstagramPhotos = async (env, token) => {
+  const params = new URLSearchParams({
+    fields: "id,caption,media_type,media_url,permalink,timestamp",
+    limit: String(SOCIAL_KEEP_PER_PLATFORM),
+  });
+  const data = await graphGet(`/${encodeURIComponent(String(env.IG_USER_ID).trim())}/media?${params}`, token);
+  return (data.data || [])
+    .filter((post) => post && post.id && post.media_url && (post.media_type === "IMAGE" || post.media_type === "CAROUSEL_ALBUM"))
+    .slice(0, SOCIAL_KEEP_PER_PLATFORM)
+    .map((post) => ({
+      id: `ig:${post.id}`,
+      platform: "ig",
+      sourceUrl: post.media_url,
+      link: post.permalink || SOCIAL_PAGE_LINKS.ig,
+      alt: socialAlt(post.caption, "ig"),
+      postedAt: toIso(post.timestamp),
+      syncedAt: new Date().toISOString(),
+    }));
+};
+
+const readFacebookPhotos = async (env, token) => {
+  const params = new URLSearchParams({
+    fields: "id,name,images,link,created_time",
+    type: "uploaded",
+    limit: String(SOCIAL_KEEP_PER_PLATFORM),
+  });
+  const data = await graphGet(`/${encodeURIComponent(String(env.FB_PAGE_ID).trim())}/photos?${params}`, token);
+  return (data.data || [])
+    .map((photo) => {
+      const images = Array.isArray(photo && photo.images) ? photo.images.slice() : [];
+      images.sort((a, b) => (Number(b.width) || 0) - (Number(a.width) || 0));
+      return { photo, sourceUrl: images[0] && images[0].source };
+    })
+    .filter((item) => item.photo && item.photo.id && item.sourceUrl)
+    .slice(0, SOCIAL_KEEP_PER_PLATFORM)
+    .map(({ photo, sourceUrl }) => ({
+      id: `fb:${photo.id}`,
+      platform: "fb",
+      sourceUrl,
+      link: photo.link || SOCIAL_PAGE_LINKS.fb,
+      alt: socialAlt(photo.name, "fb"),
+      postedAt: toIso(photo.created_time),
+      syncedAt: new Date().toISOString(),
+    }));
+};
+
+const saveSocialPhotos = async (env, photos) => {
+  for (let start = 0; start < photos.length; start += 20) {
+    const chunk = photos.slice(start, start + 20);
+    const statements = chunk.map((photo) =>
+      env.DB.prepare(
+        `INSERT INTO social_photos (id, platform, source_url, link, alt, posted_at, synced_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           source_url = excluded.source_url,
+           link = excluded.link,
+           alt = excluded.alt,
+           posted_at = excluded.posted_at,
+           synced_at = excluded.synced_at`
+      ).bind(photo.id, photo.platform, photo.sourceUrl, photo.link, photo.alt, photo.postedAt, photo.syncedAt)
+    );
+    await env.DB.batch(statements);
+  }
+};
+
+const pruneSocialPhotos = async (env, platform) => {
+  await env.DB.prepare(
+    `DELETE FROM social_photos
+     WHERE platform = ? AND id NOT IN (
+       SELECT id FROM social_photos WHERE platform = ? ORDER BY posted_at DESC, synced_at DESC LIMIT ?
+     )`
+  )
+    .bind(platform, platform, SOCIAL_KEEP_PER_PLATFORM)
+    .run();
+};
+
+const readSocialMeta = async (env) => {
+  const row = await env.DB.prepare(`SELECT value FROM social_meta WHERE key = 'sync'`).first();
+  if (!row || !row.value) return null;
+  try {
+    return JSON.parse(row.value);
+  } catch (error) {
+    return null;
+  }
+};
+
+const writeSocialMeta = async (env, value) => {
+  await env.DB.prepare(
+    `INSERT INTO social_meta (key, value) VALUES ('sync', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  )
+    .bind(JSON.stringify(value))
+    .run();
+};
+
+// Checks the clinic pages for new photos. It runs at most once per 15 minutes
+// unless an admin asks for a check now. It keeps old rows when a check fails.
+const refreshSocial = async (env, force = false) => {
+  if (!socialConfigured(env)) return { configured: false, refreshed: false, counts: {}, errors: [] };
+
+  const meta = await readSocialMeta(env);
+  const lastAt = meta && meta.at ? Date.parse(meta.at) : 0;
+  if (!force && lastAt && Date.now() - lastAt < SOCIAL_CHECK_MS) {
+    return { configured: true, refreshed: false, counts: {}, errors: [] };
+  }
+
+  const token = String(env.SOCIAL_TOKEN || "").trim();
+  const jobs = [];
+  if (String(env.IG_USER_ID || "").trim()) jobs.push({ platform: "ig", run: readInstagramPhotos });
+  if (String(env.FB_PAGE_ID || "").trim()) jobs.push({ platform: "fb", run: readFacebookPhotos });
+
+  const results = await Promise.allSettled(jobs.map((job) => job.run(env, token)));
+  const counts = {};
+  const errors = [];
+  for (let index = 0; index < results.length; index += 1) {
+    const platform = jobs[index].platform;
+    const result = results[index];
+    if (result.status !== "fulfilled") {
+      counts[platform] = 0;
+      errors.push(String((result.reason && result.reason.message) || "Social check failed.").slice(0, 200));
+      continue;
+    }
+    try {
+      await saveSocialPhotos(env, result.value);
+      await pruneSocialPhotos(env, platform);
+      counts[platform] = result.value.length;
+    } catch (error) {
+      counts[platform] = 0;
+      errors.push("Could not save the newest photos.");
+    }
+  }
+
+  try {
+    await writeSocialMeta(env, { at: new Date().toISOString(), ok: errors.length === 0, errors });
+  } catch (error) {
+    /* the photos are saved; the next check may run a bit sooner */
+  }
+  return { configured: true, refreshed: true, counts, errors };
+};
+
+const socialPhotoUrl = (origin, id) => `${origin}/api/social/image?id=${encodeURIComponent(id)}`;
+
+const listSocialPhotos = async (request, env, headers) => {
+  try {
+    await refreshSocial(env, false);
+  } catch (error) {
+    console.error("Social refresh failed:", error && error.message);
+  }
+
+  const rows = [];
+  for (const platform of ["ig", "fb"]) {
+    const result = await env.DB.prepare(
+      `SELECT id, platform, link, alt, posted_at FROM social_photos
+       WHERE platform = ? ORDER BY posted_at DESC, synced_at DESC LIMIT ?`
+    )
+      .bind(platform, SOCIAL_SEND_PER_PLATFORM)
+      .all();
+    rows.push(...(result.results || []));
+  }
+  rows.sort((a, b) => String(b.posted_at || "").localeCompare(String(a.posted_at || "")));
+
+  const origin = new URL(request.url).origin;
+  const photos = rows.map((row) => ({
+    src: socialPhotoUrl(origin, row.id),
+    platform: row.platform,
+    link: row.link || "",
+    alt: row.alt || "",
+    postedAt: row.posted_at || "",
+  }));
+
+  return json({ photos, configured: socialConfigured(env) }, 200, {
+    ...headers,
+    "cache-control": "public, max-age=60",
+  });
+};
+
+const allowedImageUrl = (value) => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return null;
+    const host = url.hostname.toLowerCase();
+    if (!SOCIAL_IMAGE_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed))) return null;
+    return url;
+  } catch (error) {
+    return null;
+  }
+};
+
+// Serves a social photo through the site, so an expiring photo link from
+// Instagram or Facebook never breaks the picture on the page.
+const getSocialImage = async (request, env, headers, url) => {
+  const id = clean(url.searchParams.get("id"), 120);
+  if (!id) return json({ error: "Bad request" }, 400, headers);
+
+  let row = await env.DB.prepare(`SELECT source_url FROM social_photos WHERE id = ?`).bind(id).first();
+  if (!row) return json({ error: "Not found" }, 404, headers);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const source = allowedImageUrl(row.source_url);
+    if (!source) break;
+    try {
+      const upstream = await fetch(source.toString(), {
+        headers: { accept: "image/*", "user-agent": "LaPureSite/1.0" },
+        cf: { cacheEverything: true, cacheTtl: 86400 },
+      });
+      const type = (upstream.headers.get("content-type") || "").toLowerCase();
+      if (upstream.ok && type.startsWith("image/")) {
+        return new Response(upstream.body, {
+          status: 200,
+          headers: {
+            "content-type": type,
+            "cache-control": "public, max-age=86400",
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }
+    } catch (error) {
+      /* try a fresh photo link below */
+    }
+    if (attempt === 0) {
+      try {
+        await refreshSocial(env, true);
+      } catch (error) {
+        break;
+      }
+      row = await env.DB.prepare(`SELECT source_url FROM social_photos WHERE id = ?`).bind(id).first();
+      if (!row) break;
+    }
+  }
+  return json({ error: "Not found" }, 404, headers);
+};
+
+const refreshSocialAdmin = async (env, headers) => {
+  if (!socialConfigured(env)) {
+    return json(
+      { error: "Social updates are not set up. Add the site secrets SOCIAL_TOKEN, FB_PAGE_ID and IG_USER_ID." },
+      400,
+      headers
+    );
+  }
+  const result = await refreshSocial(env, true);
+  return json({ ok: result.errors.length === 0, counts: result.counts, errors: result.errors }, 200, headers);
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -510,6 +824,14 @@ export default {
 
     if (path === "/api/bookings" && request.method === "POST") {
       return createBooking(request, env, headers);
+    }
+
+    if (path === "/api/social" && request.method === "GET") {
+      return listSocialPhotos(request, env, headers);
+    }
+
+    if (path === "/api/social/image" && request.method === "GET") {
+      return getSocialImage(request, env, headers, url);
     }
 
     if (!admin) return json({ error: "Wrong admin key." }, 401, headers);
@@ -540,6 +862,10 @@ export default {
 
     if (path === "/api/mails/delete" && request.method === "POST") {
       return deleteMail(request, env, headers);
+    }
+
+    if (path === "/api/social/refresh" && request.method === "POST") {
+      return refreshSocialAdmin(env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);
