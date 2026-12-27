@@ -378,7 +378,6 @@ const IG_PHOTOS = [
   { src: "images/social/ig-6.jpg", pos: "50% 50%", alt: "Acne scarring assessment chart from a LaPure skin consultation" },
   { src: "images/social/ig-7.jpg", pos: "50% 50%", alt: "Hydrated, balanced lip volume after filler at LaPure" },
   { src: "images/social/ig-11.jpg", pos: "50% 45%", alt: "A client with a brightening facial mask at LaPure" },
-  { src: "images/social/fb-1.jpg", pos: "50% 35%", alt: "Facebook: LaPure post about hair loss and Exosome treatment" },
   { src: "images/social/fb-2.jpg", pos: "50% 50%", alt: "Facebook: LaPure Cristal Pro post about stubborn fat" },
   { src: "images/social/fb-3.jpg", pos: "50% 40%", alt: "Facebook: LaPure Fraz Pro before and after acne scarring" },
   { src: "images/social/fb-4.jpg", pos: "50% 30%", alt: "Facebook: LaPure post on fractional laser and skin concerns" },
@@ -393,10 +392,18 @@ let slideshowStarted = false;
 
 const startSocialSlideshow = () => {
   if (slideshowStarted || igTiles.length < 2) return;
-  const photos =
+  const rawPhotos =
     CONTENT && Array.isArray(CONTENT.photos) && CONTENT.photos.length > 1
       ? CONTENT.photos
       : IG_PHOTOS;
+  const photoKey = (src) => String(src || "").trim().replace(/^\.?\//, "").replace(/\/+$/, "").toLowerCase();
+  const seenSources = new Set();
+  const photos = rawPhotos.filter((photo) => {
+    const key = photoKey(photo && photo.src);
+    if (!key || seenSources.has(key)) return false;
+    seenSources.add(key);
+    return true;
+  });
   const settings = (CONTENT && CONTENT.settings) || {};
   if (settings.slideshow === false) return;
 

@@ -256,6 +256,13 @@ const normalise = (raw) => {
   const data = raw && typeof raw === "object" ? clone(raw) : {};
   data.texts = data.texts && typeof data.texts === "object" ? data.texts : {};
   data.photos = Array.isArray(data.photos) ? data.photos : [];
+  const seenPhotos = new Set();
+  data.photos = data.photos.filter((photo) => {
+    const key = photoKey(photo && photo.src);
+    if (!key || seenPhotos.has(key)) return false;
+    seenPhotos.add(key);
+    return true;
+  });
   data.images = data.images && typeof data.images === "object" ? data.images : {};
   data.settings = data.settings || {};
   if (data.settings.slideshow === undefined) data.settings.slideshow = true;
@@ -351,6 +358,21 @@ const onTextInput = (event) => {
 
 /* ---------- Photo edits ---------- */
 
+// The same picture can come from Facebook and Instagram with a different address.
+// Compare the address without the site prefix, query string or letter case.
+const photoKey = (src) => {
+  let value = String(src || "").trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      return (url.hostname.replace(/^www\./i, "") + url.pathname).replace(/\/+$/, "").toLowerCase();
+    } catch (error) {
+      return value.toLowerCase();
+    }
+  }
+  return value.replace(/^\.?\//, "").replace(/\/+$/, "").toLowerCase();
+};
+
 const onPhotoInput = (event) => {
   const field = event.target;
   const index = Number(field.getAttribute("data-index"));
@@ -391,6 +413,13 @@ const onAddPhoto = (event) => {
   event.preventDefault();
   const src = $("#newPhotoSrc").value.trim();
   if (!src) return;
+  const note = $("#addPhotoNote");
+  const key = photoKey(src);
+  if (state.data.photos.some((photo) => photoKey(photo.src) === key)) {
+    if (note) note.textContent = "This picture is already in the social photos list.";
+    return;
+  }
+  if (note) note.textContent = "";
   state.data.photos.push({
     src,
     alt: $("#newPhotoAlt").value.trim(),
