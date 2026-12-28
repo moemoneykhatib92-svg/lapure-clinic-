@@ -94,6 +94,31 @@ const ensureSchema = async (env) => {
       value TEXT
     )`
   ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS chat_threads (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      created_at TEXT NOT NULL,
+      last_at TEXT NOT NULL,
+      last_sender TEXT NOT NULL DEFAULT 'visitor',
+      admin_read_at TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS chat_threads_last_idx ON chat_threads (last_at)`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS chat_messages (
+      id TEXT PRIMARY KEY,
+      thread_id TEXT NOT NULL,
+      sender TEXT NOT NULL,
+      text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS chat_messages_thread_idx ON chat_messages (thread_id, created_at)`
+  ).run();
   const bookingColumns = await env.DB.prepare(`PRAGMA table_info(bookings)`).all();
   const bookingColumnNames = new Set((bookingColumns.results || []).map((column) => column.name));
   if (!bookingColumnNames.has("emailed_at")) {
@@ -805,6 +830,149 @@ const refreshSocialAdmin = async (env, headers) => {
   return json({ ok: result.errors.length === 0, counts: result.counts, errors: result.errors }, 200, headers);
 };
 
+/* ---------- Live chat: visitors on the site and clinic staff in the admin panel ---------- */
+
+// A visitor starts a chat with a random ID kept in their browser. Staff read and
+// answer it in the admin panel with the admin key. The admin panel checks for new
+// messages every few seconds.
+const CHAT_LIMITS = { text: 1000, name: 80, perMinute: 20 };
+const chatThreadIdOk = (value) => /^[A-Za-z0-9_-]{16,64}$/.test(value);
+
+const cleanChatText = (value, max) =>
+  typeof value === "string"
+    ? value.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max)
+    : "";
+
+const chatMessageList = async (env, threadId) => {
+  const result = await env.DB.prepare(
+    `SELECT id, sender, text, created_at FROM (
+       SELECT id, sender, text, created_at, rowid AS seq FROM chat_messages
+       WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 200
+     ) ORDER BY created_at ASC, seq ASC`
+  )
+    .bind(threadId)
+    .all();
+  return (result.results || []).map((row) => ({
+    id: row.id,
+    sender: row.sender === "clinic" ? "clinic" : "visitor",
+    text: row.text,
+    createdAt: row.created_at,
+  }));
+};
+
+// Public: a visitor sends a message.
+const chatSendVisitor = async (request, env, headers) => {
+  const body = await readJson(request);
+  if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400, headers);
+  const threadId = String(body.threadId || "").trim();
+  if (!chatThreadIdOk(threadId)) return json({ error: "Bad request" }, 400, headers);
+  const text = cleanChatText(body.text, CHAT_LIMITS.text);
+  if (!text) return json({ error: "Write a message first." }, 400, headers);
+  const name = clean(body.name, CHAT_LIMITS.name);
+
+  const now = new Date().toISOString();
+  const minuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
+  const recent = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM chat_messages WHERE thread_id = ? AND sender = 'visitor' AND created_at > ?`
+  )
+    .bind(threadId, minuteAgo)
+    .first();
+  if (recent && Number(recent.n) >= CHAT_LIMITS.perMinute) {
+    return json({ error: "Too many messages. Wait a minute and try again." }, 429, headers);
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO chat_threads (id, name, created_at, last_at, last_sender, admin_read_at)
+     VALUES (?, ?, ?, ?, 'visitor', NULL)
+     ON CONFLICT(id) DO UPDATE SET
+       name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE chat_threads.name END,
+       last_at = excluded.last_at,
+       last_sender = 'visitor'`
+  )
+    .bind(threadId, name, now, now)
+    .run();
+  await env.DB.prepare(
+    `INSERT INTO chat_messages (id, thread_id, sender, text, created_at) VALUES (?, ?, 'visitor', ?, ?)`
+  )
+    .bind(crypto.randomUUID(), threadId, text, now)
+    .run();
+
+  return json({ ok: true, messages: await chatMessageList(env, threadId) }, 200, headers);
+};
+
+// Public: a visitor reads their own conversation. The random thread ID is the key.
+const chatMessagesVisitor = async (env, headers, url) => {
+  const threadId = String(url.searchParams.get("threadId") || "").trim();
+  if (!chatThreadIdOk(threadId)) return json({ error: "Bad request" }, 400, headers);
+  return json({ messages: await chatMessageList(env, threadId) }, 200, headers);
+};
+
+// Admin: the list of conversations, newest first, with unread counts.
+const adminChatThreads = async (env, headers) => {
+  const result = await env.DB.prepare(
+    `SELECT t.id, t.name, t.created_at, t.last_at, t.last_sender, t.admin_read_at,
+       (SELECT text FROM chat_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_text,
+       (SELECT COUNT(*) FROM chat_messages m WHERE m.thread_id = t.id AND m.sender = 'visitor'
+          AND (t.admin_read_at IS NULL OR m.created_at > t.admin_read_at)) AS unread
+     FROM chat_threads t ORDER BY t.last_at DESC LIMIT 100`
+  ).all();
+  const threads = (result.results || []).map((row) => ({
+    id: row.id,
+    name: row.name || "",
+    createdAt: row.created_at,
+    lastAt: row.last_at,
+    lastSender: row.last_sender === "clinic" ? "clinic" : "visitor",
+    lastText: row.last_text || "",
+    unread: Number(row.unread) || 0,
+  }));
+  return json({ threads }, 200, headers);
+};
+
+// Admin: one conversation with all its messages. Opens it and marks it as read.
+const adminChatThread = async (env, headers, url) => {
+  const threadId = String(url.searchParams.get("threadId") || "").trim();
+  if (!chatThreadIdOk(threadId)) return json({ error: "Bad request" }, 400, headers);
+  const row = await env.DB.prepare(`SELECT id, name, created_at, last_at FROM chat_threads WHERE id = ?`)
+    .bind(threadId)
+    .first();
+  if (!row) return json({ error: "Conversation not found." }, 404, headers);
+  await env.DB.prepare(`UPDATE chat_threads SET admin_read_at = ? WHERE id = ?`)
+    .bind(new Date().toISOString(), threadId)
+    .run();
+  return json(
+    {
+      thread: { id: row.id, name: row.name || "", createdAt: row.created_at, lastAt: row.last_at },
+      messages: await chatMessageList(env, threadId),
+    },
+    200,
+    headers
+  );
+};
+
+// Admin: staff answer a conversation.
+const adminChatReply = async (request, env, headers) => {
+  const body = await readJson(request);
+  if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400, headers);
+  const threadId = String(body.threadId || "").trim();
+  if (!chatThreadIdOk(threadId)) return json({ error: "Bad request" }, 400, headers);
+  const text = cleanChatText(body.text, CHAT_LIMITS.text);
+  if (!text) return json({ error: "Write a reply first." }, 400, headers);
+  const row = await env.DB.prepare(`SELECT id FROM chat_threads WHERE id = ?`).bind(threadId).first();
+  if (!row) return json({ error: "Conversation not found." }, 404, headers);
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO chat_messages (id, thread_id, sender, text, created_at) VALUES (?, ?, 'clinic', ?, ?)`
+  )
+    .bind(crypto.randomUUID(), threadId, text, now)
+    .run();
+  await env.DB.prepare(
+    `UPDATE chat_threads SET last_at = ?, last_sender = 'clinic', admin_read_at = ? WHERE id = ?`
+  )
+    .bind(now, now, threadId)
+    .run();
+  return json({ ok: true, messages: await chatMessageList(env, threadId) }, 200, headers);
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -832,6 +1000,14 @@ export default {
 
     if (path === "/api/social/image" && request.method === "GET") {
       return getSocialImage(request, env, headers, url);
+    }
+
+    if (path === "/api/chat/send" && request.method === "POST") {
+      return chatSendVisitor(request, env, headers);
+    }
+
+    if (path === "/api/chat/messages" && request.method === "GET") {
+      return chatMessagesVisitor(env, headers, url);
     }
 
     if (!admin) return json({ error: "Wrong admin key." }, 401, headers);
@@ -866,6 +1042,18 @@ export default {
 
     if (path === "/api/social/refresh" && request.method === "POST") {
       return refreshSocialAdmin(env, headers);
+    }
+
+    if (path === "/api/chat/threads" && request.method === "GET") {
+      return adminChatThreads(env, headers);
+    }
+
+    if (path === "/api/chat/thread" && request.method === "GET") {
+      return adminChatThread(env, headers, url);
+    }
+
+    if (path === "/api/chat/reply" && request.method === "POST") {
+      return adminChatReply(request, env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);

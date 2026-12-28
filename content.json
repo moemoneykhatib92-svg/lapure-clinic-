@@ -717,6 +717,38 @@
     "footer.bottom": {
       "en": "Individual results vary. All treatments are subject to consultation and clinical suitability.",
       "ar": "النتائج تختلف من شخص لآخر. جميع العلاجات تخضع للاستشارة ومدى ملاءمتها طبيًا."
+    },
+    "chat.launcher": {
+      "en": "Chat with us",
+      "ar": "تحدّث معنا"
+    },
+    "chat.title": {
+      "en": "Chat with LaPure",
+      "ar": "الدردشة مع LaPure"
+    },
+    "chat.sub": {
+      "en": "We reply here during clinic hours.",
+      "ar": "نرد هنا خلال ساعات الدوام."
+    },
+    "chat.welcome": {
+      "en": "Hello! How can we help you today?",
+      "ar": "مرحبًا! كيف يمكننا مساعدتك اليوم؟"
+    },
+    "chat.namePlaceholder": {
+      "en": "Your name (optional)",
+      "ar": "اسمك (اختياري)"
+    },
+    "chat.placeholder": {
+      "en": "Write your message…",
+      "ar": "اكتب رسالتك…"
+    },
+    "chat.send": {
+      "en": "Send",
+      "ar": "إرسال"
+    },
+    "chat.error": {
+      "en": "Could not connect. Check your connection and try again.",
+      "ar": "تعذّر الاتصال. تحقق من اتصالك وحاول مرة أخرى."
     }
   },
   "photos": [

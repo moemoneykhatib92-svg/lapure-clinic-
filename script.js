@@ -249,6 +249,16 @@ const AR = {
   "footer.legal": "عيادة مرخّصة · د. معاذ الخطيب",
   "footer.rights": "جميع الحقوق محفوظة.",
   "footer.bottom": "النتائج تختلف من شخص لآخر. جميع العلاجات تخضع للاستشارة ومدى ملاءمتها طبيًا.",
+
+  "chat.launcher": "تحدّث معنا",
+  "chat.title": "الدردشة مع LaPure",
+  "chat.sub": "نرد هنا خلال ساعات الدوام.",
+  "chat.welcome": "مرحبًا! كيف يمكننا مساعدتك اليوم؟",
+  "chat.namePlaceholder": "اسمك (اختياري)",
+  "chat.placeholder": "اكتب رسالتك…",
+  "chat.send": "إرسال",
+  "chat.error": "تعذّر الاتصال. تحقق من اتصالك وحاول مرة أخرى.",
+  "chat.rate": "أرسلت رسائل كثيرة. انتظر دقيقة وحاول مرة أخرى.",
 };
 
 const STRINGS = {
@@ -319,6 +329,14 @@ const i18nNodes = Array.from(document.querySelectorAll("[data-i18n]")).map((el) 
   en: el.tagName === "OPTION" ? el.textContent : el.innerHTML,
 }));
 
+const i18nAttrs = Array.from(document.querySelectorAll("[data-i18n-placeholder], [data-i18n-label]")).map((el) => ({
+  el,
+  placeholderKey: el.getAttribute("data-i18n-placeholder"),
+  enPlaceholder: el.getAttribute("placeholder") || "",
+  labelKey: el.getAttribute("data-i18n-label"),
+  enLabel: el.getAttribute("aria-label") || "",
+}));
+
 const langToggle = document.getElementById("langToggle");
 const langLabel = document.getElementById("langLabel");
 const metaDesc = document.querySelector('meta[name="description"]');
@@ -334,6 +352,17 @@ const applyLang = (next, persist = true) => {
       holder.innerHTML = value;
       el.textContent = holder.value;
     } else el.innerHTML = value;
+  });
+
+  i18nAttrs.forEach(({ el, placeholderKey, enPlaceholder, labelKey, enLabel }) => {
+    if (placeholderKey) {
+      const value = cmsText(placeholderKey, lang === "ar" && AR[placeholderKey] ? AR[placeholderKey] : enPlaceholder);
+      el.setAttribute("placeholder", value);
+    }
+    if (labelKey) {
+      const value = cmsText(labelKey, lang === "ar" && AR[labelKey] ? AR[labelKey] : enLabel);
+      el.setAttribute("aria-label", value);
+    }
   });
 
   applyWaText();
@@ -801,6 +830,211 @@ const applyCmsImages = () => {
     if (src && img.getAttribute("src") !== src) img.src = src;
   });
 };
+
+/* ---------- Live chat ---------- */
+
+const chatWidget = document.getElementById("chatWidget");
+const chatLauncher = document.getElementById("chatLauncher");
+const chatPanel = document.getElementById("chatPanel");
+const chatClose = document.getElementById("chatClose");
+const chatLog = document.getElementById("chatLog");
+const chatForm = document.getElementById("chatForm");
+const chatName = document.getElementById("chatName");
+const chatInput = document.getElementById("chatInput");
+const chatError = document.getElementById("chatError");
+const chatSendBtn = chatForm ? chatForm.querySelector('button[type="submit"]') : null;
+
+// Use the same server as the page, including the local dev server.
+const CHAT_ORIGIN = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname) ? "" : SOCIAL_ORIGIN;
+const CHAT_API = CHAT_ORIGIN + "/api/chat";
+const CHAT_POLL_MS = 3000;
+const CHAT_ID_KEY = "lapure-chat-id";
+const CHAT_NAME_KEY = "lapure-chat-name";
+
+const chatCopy = (key, en, ar) => cmsText(key, lang === "ar" ? (AR[key] || ar) : en);
+
+const newChatId = () => {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+  return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 14);
+};
+
+let chatId = "";
+let chatMessages = [];
+let chatOpen = false;
+let chatBusy = false;
+let chatTimer = null;
+
+try {
+  chatId = localStorage.getItem(CHAT_ID_KEY) || "";
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(chatId)) chatId = "";
+  if (!chatId) {
+    chatId = newChatId();
+    localStorage.setItem(CHAT_ID_KEY, chatId);
+  }
+  if (chatName) chatName.value = localStorage.getItem(CHAT_NAME_KEY) || "";
+} catch (error) {
+  if (!chatId) chatId = newChatId();
+}
+
+const chatSetError = (text) => {
+  if (chatError) chatError.textContent = text || "";
+};
+
+const renderChat = () => {
+  if (!chatLog) return;
+  chatLog.textContent = "";
+
+  const line = (sender, text, when) => {
+    const bubble = document.createElement("div");
+    bubble.className = "chat-msg chat-msg--" + (sender === "clinic" ? "clinic" : "visitor");
+    const copy = document.createElement("span");
+    copy.textContent = text;
+    bubble.append(copy);
+    if (when) {
+      const date = new Date(when);
+      if (!Number.isNaN(date.getTime())) {
+        const time = document.createElement("span");
+        time.className = "chat-msg-time";
+        time.textContent = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        bubble.append(time);
+      }
+    }
+    chatLog.append(bubble);
+  };
+
+  if (!chatMessages.length) {
+    line("clinic", chatCopy("chat.welcome", "Hello! How can we help you today?", "مرحبًا! كيف يمكننا مساعدتك اليوم؟"), "");
+  }
+  chatMessages.forEach((message) => line(message.sender, message.text, message.createdAt));
+  chatLog.scrollTop = chatLog.scrollHeight;
+};
+
+const loadChatMessages = async (silent) => {
+  if (!chatId) return;
+  try {
+    const response = await fetch(`${CHAT_API}/messages?threadId=${encodeURIComponent(chatId)}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(String(response.status));
+    const data = await response.json();
+    const next = Array.isArray(data.messages) ? data.messages : [];
+    const changed = next.length !== chatMessages.length || next.some((message, index) => message.id !== chatMessages[index].id);
+    if (changed) {
+      chatMessages = next;
+      renderChat();
+    }
+    if (!silent) chatSetError("");
+  } catch (error) {
+    if (!silent) {
+      chatSetError(chatCopy("chat.error", "Could not connect. Check your connection and try again.", "تعذّر الاتصال. تحقق من اتصالك وحاول مرة أخرى."));
+    }
+  }
+};
+
+const stopChatPolling = () => {
+  if (chatTimer) {
+    clearInterval(chatTimer);
+    chatTimer = null;
+  }
+};
+
+const startChatPolling = () => {
+  stopChatPolling();
+  chatTimer = setInterval(() => {
+    if (!chatOpen || document.hidden) return;
+    loadChatMessages(true);
+  }, CHAT_POLL_MS);
+};
+
+const openChat = () => {
+  if (!chatWidget || !chatPanel) return;
+  chatOpen = true;
+  chatWidget.classList.add("is-open");
+  chatPanel.hidden = false;
+  chatLauncher.setAttribute("aria-expanded", "true");
+  renderChat();
+  loadChatMessages(true);
+  startChatPolling();
+  window.setTimeout(() => {
+    if (chatInput) chatInput.focus();
+  }, 50);
+};
+
+const closeChat = () => {
+  if (!chatWidget || !chatPanel) return;
+  chatOpen = false;
+  chatWidget.classList.remove("is-open");
+  chatPanel.hidden = true;
+  chatLauncher.setAttribute("aria-expanded", "false");
+  stopChatPolling();
+  chatLauncher.focus();
+};
+
+const sendChatMessage = async (event) => {
+  event.preventDefault();
+  if (chatBusy || !chatInput) return;
+  const text = chatInput.value.trim();
+  if (!text) return;
+  const nameValue = chatName ? chatName.value.trim() : "";
+  chatBusy = true;
+  if (chatSendBtn) chatSendBtn.disabled = true;
+  chatSetError("");
+  try {
+    const response = await fetch(`${CHAT_API}/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ threadId: chatId, text, name: nameValue }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const failure = new Error(data.error || "send failed");
+      failure.status = response.status;
+      throw failure;
+    }
+    chatMessages = Array.isArray(data.messages) ? data.messages : chatMessages;
+    chatInput.value = "";
+    if (chatName) {
+      try {
+        localStorage.setItem(CHAT_NAME_KEY, nameValue);
+      } catch (error) {
+        /* storage may be off */
+      }
+    }
+    renderChat();
+    chatInput.focus();
+  } catch (error) {
+    chatSetError(
+      error.status === 429
+        ? chatCopy("chat.rate", "Too many messages. Wait a minute and try again.", "أرسلت رسائل كثيرة. انتظر دقيقة وحاول مرة أخرى.")
+        : chatCopy("chat.error", "Could not send your message. Check your connection and try again.", "تعذّر إرسال رسالتك. تحقق من اتصالك وحاول مرة أخرى.")
+    );
+  } finally {
+    chatBusy = false;
+    if (chatSendBtn) chatSendBtn.disabled = false;
+  }
+};
+
+if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
+  chatLauncher.addEventListener("click", () => (chatOpen ? closeChat() : openChat()));
+  chatClose.addEventListener("click", closeChat);
+  chatForm.addEventListener("submit", sendChatMessage);
+  if (chatInput) {
+    chatInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        chatForm.requestSubmit();
+      }
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && chatOpen) closeChat();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && chatOpen) loadChatMessages(true);
+  });
+  langToggle.addEventListener("click", () => {
+    renderChat();
+    chatSetError("");
+  });
+}
 
 const loadContent = async () => {
   try {

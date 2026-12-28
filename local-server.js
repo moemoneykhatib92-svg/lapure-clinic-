@@ -15,6 +15,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.LAPURE_PORT || 4181);
 const DATA_FILE = path.join(ROOT, "deploy", "local-bookings.json");
 const MAILS_FILE = path.join(ROOT, "deploy", "local-mails.json");
+const CHAT_FILE = path.join(ROOT, "deploy", "local-chat.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "local-admin";
 const STATUSES = new Set(["pending", "approved", "declined"]);
 const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
@@ -287,6 +288,36 @@ const writeMails = async (rows) => {
   await fs.writeFile(MAILS_FILE, JSON.stringify(rows, null, 2) + "\n");
 };
 
+const CHAT_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const cleanChatText = (value, max) =>
+  typeof value === "string"
+    ? value.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max)
+    : "";
+
+const readChat = async () => {
+  try {
+    const data = JSON.parse(await fs.readFile(CHAT_FILE, "utf8"));
+    return {
+      threads: Array.isArray(data.threads) ? data.threads : [],
+      messages: Array.isArray(data.messages) ? data.messages : [],
+    };
+  } catch (error) {
+    return { threads: [], messages: [] };
+  }
+};
+
+const writeChat = async (chat) => {
+  await fs.mkdir(path.dirname(CHAT_FILE), { recursive: true });
+  await fs.writeFile(CHAT_FILE, JSON.stringify(chat, null, 2) + "\n");
+};
+
+const chatMessagesFor = (chat, threadId) =>
+  chat.messages
+    .filter((message) => message.threadId === threadId)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .slice(-200)
+    .map((message) => ({ id: message.id, sender: message.sender, text: message.text, createdAt: message.createdAt }));
+
 const handleApi = async (request, pathname) => {
   const admin = request.headers.get("x-admin-key") === ADMIN_KEY;
 
@@ -320,6 +351,42 @@ const handleApi = async (request, pathname) => {
     rows.unshift(record);
     await writeBookings(rows);
     return json({ ok: true, id: record.id }, 201);
+  }
+
+  if (pathname === "/api/chat/send" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400);
+    const threadId = String(body.threadId || "").trim();
+    if (!CHAT_ID_RE.test(threadId)) return json({ error: "Bad request" }, 400);
+    const text = cleanChatText(body.text, 1000);
+    if (!text) return json({ error: "Write a message first." }, 400);
+    const name = clean(body.name, 80);
+    const chat = await readChat();
+    const now = new Date().toISOString();
+    const minuteAgo = new Date(Date.now() - 60000).toISOString();
+    const recent = chat.messages.filter(
+      (message) => message.threadId === threadId && message.sender === "visitor" && message.createdAt > minuteAgo
+    ).length;
+    if (recent >= 20) return json({ error: "Too many messages. Wait a minute and try again." }, 429);
+    let thread = chat.threads.find((item) => item.id === threadId);
+    if (thread) {
+      if (name) thread.name = name;
+      thread.lastAt = now;
+      thread.lastSender = "visitor";
+    } else {
+      thread = { id: threadId, name, createdAt: now, lastAt: now, lastSender: "visitor", adminReadAt: "" };
+      chat.threads.push(thread);
+    }
+    chat.messages.push({ id: crypto.randomUUID(), threadId, sender: "visitor", text, createdAt: now });
+    await writeChat(chat);
+    return json({ ok: true, messages: chatMessagesFor(chat, threadId) }, 200);
+  }
+
+  if (pathname === "/api/chat/messages" && request.method === "GET") {
+    const threadId = String(new URL(request.url).searchParams.get("threadId") || "").trim();
+    if (!CHAT_ID_RE.test(threadId)) return json({ error: "Bad request" }, 400);
+    const chat = await readChat();
+    return json({ messages: chatMessagesFor(chat, threadId) }, 200);
   }
 
   if (!admin) return json({ error: "Wrong admin key." }, 401);
@@ -463,6 +530,68 @@ const handleApi = async (request, pathname) => {
     const rows = await readMails();
     await writeMails(rows.filter((item) => item.id !== id));
     return json({ ok: true }, 200);
+  }
+
+  if (pathname === "/api/chat/threads" && request.method === "GET") {
+    const chat = await readChat();
+    const threads = chat.threads
+      .map((thread) => {
+        const messages = chat.messages
+          .filter((message) => message.threadId === thread.id)
+          .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+        const last = messages[messages.length - 1];
+        const unread = messages.filter(
+          (message) => message.sender === "visitor" && (!thread.adminReadAt || message.createdAt > thread.adminReadAt)
+        ).length;
+        return {
+          id: thread.id,
+          name: thread.name || "",
+          createdAt: thread.createdAt,
+          lastAt: thread.lastAt,
+          lastSender: thread.lastSender === "clinic" ? "clinic" : "visitor",
+          lastText: last ? last.text : "",
+          unread,
+        };
+      })
+      .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
+      .slice(0, 100);
+    return json({ threads }, 200);
+  }
+
+  if (pathname === "/api/chat/thread" && request.method === "GET") {
+    const threadId = String(new URL(request.url).searchParams.get("threadId") || "").trim();
+    if (!CHAT_ID_RE.test(threadId)) return json({ error: "Bad request" }, 400);
+    const chat = await readChat();
+    const thread = chat.threads.find((item) => item.id === threadId);
+    if (!thread) return json({ error: "Conversation not found." }, 404);
+    thread.adminReadAt = new Date().toISOString();
+    await writeChat(chat);
+    return json(
+      {
+        thread: { id: thread.id, name: thread.name || "", createdAt: thread.createdAt, lastAt: thread.lastAt },
+        messages: chatMessagesFor(chat, threadId),
+      },
+      200
+    );
+  }
+
+  if (pathname === "/api/chat/reply" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400);
+    const threadId = String(body.threadId || "").trim();
+    if (!CHAT_ID_RE.test(threadId)) return json({ error: "Bad request" }, 400);
+    const text = cleanChatText(body.text, 1000);
+    if (!text) return json({ error: "Write a reply first." }, 400);
+    const chat = await readChat();
+    const thread = chat.threads.find((item) => item.id === threadId);
+    if (!thread) return json({ error: "Conversation not found." }, 404);
+    const now = new Date().toISOString();
+    chat.messages.push({ id: crypto.randomUUID(), threadId, sender: "clinic", text, createdAt: now });
+    thread.lastAt = now;
+    thread.lastSender = "clinic";
+    thread.adminReadAt = now;
+    await writeChat(chat);
+    return json({ ok: true, messages: chatMessagesFor(chat, threadId) }, 200);
   }
 
   return json({ error: "Not found" }, 404);

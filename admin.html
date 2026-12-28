@@ -37,6 +37,7 @@
     <nav class="side-nav" aria-label="Admin sections">
       <button type="button" data-panel="dashboard" class="is-active">Dashboard</button>
       <button type="button" data-panel="bookings">Bookings</button>
+      <button type="button" data-panel="chat">Chat <span class="nav-badge" id="navChatCount" hidden>0</span></button>
       <button type="button" data-panel="mail">Mail</button>
       <button type="button" data-panel="text">Text</button>
       <button type="button" data-panel="photos">Social photos</button>
@@ -102,6 +103,7 @@
         <h3>What you control here</h3>
         <ul class="list">
           <li><strong>Bookings</strong> — the requests patients send from the site, the approved list, and the approval email sent when you approve a booking.</li>
+          <li><strong>Chat</strong> — live messages from the "Chat with us" button on the site. Keep this panel open to answer them.</li>
           <li><strong>Mail</strong> — the clinic employee mail addresses with @lapure.com. Add, search, copy or delete them.</li>
           <li><strong>Text</strong> — every heading, paragraph, price, review and nav label, in English and Arabic.</li>
           <li><strong>Social photos</strong> — the Instagram and Facebook photo pool, its order, alt text and crop position.</li>
@@ -139,6 +141,32 @@
       <p class="booking-note" id="bookingsNote" role="status">Requests are read from the site address. Change it only if the site moves.</p>
       <p class="hint booking-hint">When you approve a booking or press <strong>Send approval email</strong>, a pop-up asks for the appointment date and time. The email shows that date and time. The email comes from moemoneykhatib92@gmail.com. The site needs the Gmail app password in the secret <code>SMTP_PASS</code>.</p>
       <div class="booking-list" id="bookingList"></div>
+    </section>
+
+    <!-- Chat -->
+    <section class="panel" data-panel="chat">
+      <p class="booking-note" id="chatListNote" role="status">Loading conversations…</p>
+      <div class="chat-admin">
+        <aside class="chat-threads">
+          <div class="chat-threads-head">
+            <h3>Conversations</h3>
+            <button class="btn btn-quiet" type="button" id="reloadChats">Reload</button>
+          </div>
+          <div class="chat-thread-list" id="chatThreadList"></div>
+        </aside>
+        <div class="chat-view">
+          <div class="chat-view-head">
+            <h3 id="chatWho">Choose a conversation</h3>
+            <p class="booking-when" id="chatMeta">Messages from the Chat with us button on the site show here.</p>
+          </div>
+          <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
+          <form class="chat-reply" id="chatReplyForm" hidden>
+            <textarea id="chatReplyInput" rows="2" maxlength="1000" placeholder="Write a reply…" aria-label="Reply to the visitor" required></textarea>
+            <button class="btn btn-solid" type="submit">Send reply</button>
+          </form>
+          <p class="hint chat-live-hint">Keep this panel open to see new messages. It checks every 4 seconds.</p>
+        </div>
+      </div>
     </section>
 
     <!-- Mail -->

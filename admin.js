@@ -6,6 +6,7 @@ const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
 const PANEL_TITLES = {
   dashboard: "Dashboard",
   bookings: "Bookings",
+  chat: "Chat",
   mail: "Mail",
   text: "Text",
   photos: "Social photos",
@@ -82,6 +83,11 @@ const state = {
   mailsError: "",
   mailSearch: "",
   mailNameTouched: false,
+  chatThreads: [],
+  chatThreadsError: "",
+  chatActiveId: "",
+  chatMessages: [],
+  chatReplyBusy: false,
 };
 const statusEl = $("#status");
 
@@ -847,6 +853,8 @@ const onApiBase = () => {
     /* storage may be off */
   }
   loadBookings();
+  loadChatThreads(true);
+  if (state.chatActiveId) openChatThread(state.chatActiveId, true);
 };
 
 /* ---------- Mail ---------- */
@@ -1104,6 +1112,224 @@ const onMailAction = (event) => {
   if (act === "copy") copyMail(button.getAttribute("data-email") || "");
 };
 
+/* ---------- Live chat ---------- */
+
+const setChatNote = (text, tone) => {
+  const note = $("#chatListNote");
+  if (!note) return;
+  note.textContent = text;
+  note.className = "booking-note" + (tone ? " is-" + tone : "");
+};
+
+const prettyChatTime = (value) => {
+  const date = new Date(value || "");
+  if (Number.isNaN(date.getTime())) return "";
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return sameDay
+    ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};
+
+const renderChatBadge = () => {
+  const badge = $("#navChatCount");
+  if (!badge) return;
+  const total = state.chatThreads.reduce((sum, thread) => sum + (Number(thread.unread) || 0), 0);
+  badge.textContent = total > 99 ? "99+" : String(total);
+  badge.hidden = total === 0;
+};
+
+const renderChatThreads = () => {
+  const list = $("#chatThreadList");
+  if (!list) return;
+  list.textContent = "";
+  renderChatBadge();
+
+  if (state.chatThreadsError) {
+    list.append(make("p", { class: "chat-thread-empty", text: state.chatThreadsError }));
+    return;
+  }
+  if (!state.chatThreads.length) {
+    list.append(make("p", { class: "chat-thread-empty", text: "No conversations yet. Messages from the site show here." }));
+    return;
+  }
+
+  state.chatThreads.forEach((thread) => {
+    const unread = Number(thread.unread) || 0;
+    const top = make("span", { class: "chat-thread-top" }, [
+      make("span", { class: "chat-thread-name", text: thread.name || "Visitor" }),
+      unread
+        ? make("span", { class: "chat-thread-unread", text: String(unread) })
+        : make("span", { class: "chat-thread-time", text: prettyChatTime(thread.lastAt) }),
+    ]);
+    list.append(
+      make(
+        "button",
+        {
+          type: "button",
+          class: "chat-thread" + (thread.id === state.chatActiveId ? " is-active" : ""),
+          "data-thread": thread.id,
+        },
+        [top, make("span", { class: "chat-thread-last", text: (thread.lastSender === "clinic" ? "You: " : "") + (thread.lastText || "") })]
+      )
+    );
+  });
+};
+
+const renderChatMessages = () => {
+  const box = $("#chatMessages");
+  const form = $("#chatReplyForm");
+  if (!box || !form) return;
+  box.textContent = "";
+
+  const thread = state.chatThreads.find((row) => row.id === state.chatActiveId);
+  if (!state.chatActiveId) {
+    $("#chatWho").textContent = "Choose a conversation";
+    $("#chatMeta").textContent = "Messages from the Chat with us button on the site show here.";
+    form.hidden = true;
+    box.append(
+      make("div", { class: "empty chat-empty" }, [
+        make("p", { class: "empty-title", text: "No conversation open." }),
+        make("p", { class: "empty-note", text: "Pick a visitor on the left to read and answer their messages." }),
+      ])
+    );
+    return;
+  }
+
+  $("#chatWho").textContent = thread && thread.name ? thread.name : "Visitor";
+  $("#chatMeta").textContent = thread && thread.createdAt ? `Chat started ${new Date(thread.createdAt).toLocaleString()}` : "";
+  form.hidden = false;
+
+  if (!state.chatMessages.length) {
+    box.append(
+      make("div", { class: "empty chat-empty" }, [
+        make("p", { class: "empty-note", text: "No messages in this conversation yet." }),
+      ])
+    );
+    return;
+  }
+
+  state.chatMessages.forEach((message) => {
+    box.append(
+      make("div", { class: "chat-bubble chat-bubble--" + (message.sender === "clinic" ? "clinic" : "visitor") }, [
+        make("span", { text: message.text }),
+        make("span", { class: "chat-bubble-time", text: prettyChatTime(message.createdAt) }),
+      ])
+    );
+  });
+  box.scrollTop = box.scrollHeight;
+};
+
+const loadChatThreads = async (silent) => {
+  if (!state.adminKey || !$("#chatThreadList")) return;
+  if (!silent) setChatNote("Loading conversations…", "loading");
+  try {
+    const response = await fetch(apiUrl("/api/chat/threads"), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (response.status === 401) {
+      state.chatThreads = [];
+      state.chatThreadsError = "The site refused the admin key. Check the key and the site address.";
+      renderChatThreads();
+      setChatNote(state.chatThreadsError, "bad");
+      return;
+    }
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json();
+    state.chatThreads = Array.isArray(data.threads) ? data.threads : [];
+    state.chatThreadsError = "";
+    renderChatThreads();
+    const count = state.chatThreads.length;
+    setChatNote(`${count} conversation${count === 1 ? "" : "s"}. New messages show here within a few seconds.`, "good");
+  } catch (error) {
+    state.chatThreadsError = isLocalAddress(state.apiBase)
+      ? `Could not reach the local server (${error.message}). Start it in the project folder with: bun local-server.js`
+      : `Could not reach the site (${error.message}). Check your connection and the site address.`;
+    renderChatThreads();
+    setChatNote(state.chatThreadsError, "bad");
+  }
+};
+
+const openChatThread = async (id, silent) => {
+  if (!id || !state.adminKey) return;
+  const switching = state.chatActiveId !== id;
+  state.chatActiveId = id;
+  if (switching) {
+    state.chatMessages = [];
+    renderChatThreads();
+    renderChatMessages();
+  }
+  try {
+    const response = await fetch(apiUrl(`/api/chat/thread?threadId=${encodeURIComponent(id)}`), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json();
+    if (state.chatActiveId !== id) return;
+    const next = Array.isArray(data.messages) ? data.messages : [];
+    const changed =
+      next.length !== state.chatMessages.length || next.some((message, index) => message.id !== state.chatMessages[index].id);
+    const row = state.chatThreads.find((item) => item.id === id);
+    if (row) {
+      if (data.thread && data.thread.name) row.name = data.thread.name;
+      if (row.unread) {
+        row.unread = 0;
+        renderChatThreads();
+      }
+    }
+    if (changed || switching) {
+      state.chatMessages = next;
+      renderChatMessages();
+    }
+  } catch (error) {
+    if (!silent) setChatNote(`Could not load the conversation (${error.message}).`, "bad");
+  }
+};
+
+const sendChatReply = async (event) => {
+  event.preventDefault();
+  const input = $("#chatReplyInput");
+  const threadId = state.chatActiveId;
+  if (!input || !threadId || state.chatReplyBusy) return;
+  const text = input.value.trim();
+  if (!text) return;
+  state.chatReplyBusy = true;
+  const button = $("#chatReplyForm button[type=\"submit\"]");
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch(apiUrl("/api/chat/reply"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ threadId, text }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
+    state.chatMessages = Array.isArray(data.messages) ? data.messages : state.chatMessages;
+    input.value = "";
+    renderChatMessages();
+    input.focus();
+    loadChatThreads(true);
+  } catch (error) {
+    setChatNote(`Could not send the reply (${error.message}).`, "bad");
+  } finally {
+    state.chatReplyBusy = false;
+    if (button) button.disabled = false;
+  }
+};
+
+let chatTimer = null;
+
+const startChatPolling = () => {
+  if (chatTimer) return;
+  chatTimer = setInterval(() => {
+    if (document.hidden || !state.adminKey) return;
+    loadChatThreads(true);
+    const panel = $('.panel[data-panel="chat"]');
+    if (panel && panel.classList.contains("is-active") && state.chatActiveId) openChatThread(state.chatActiveId, true);
+  }, 4000);
+};
+
 /* ---------- Import, export, reset ---------- */
 
 const onExport = () => {
@@ -1142,6 +1368,8 @@ const unlock = () => {
   load();
   loadBookings();
   loadMails();
+  loadChatThreads();
+  startChatPolling();
 };
 
 const onUnlock = async (event) => {
@@ -1213,6 +1441,10 @@ const showPanel = (name) => {
   });
   $("#panelTitle").textContent = PANEL_TITLES[name] || "Admin";
   if (name === "bookings") loadBookings();
+  if (name === "chat") {
+    loadChatThreads();
+    if (state.chatActiveId) openChatThread(state.chatActiveId, true);
+  }
   if (name === "mail") loadMails();
 };
 
@@ -1245,6 +1477,19 @@ const boot = () => {
   $("#reloadBookings").addEventListener("click", loadBookings);
   $("#apiBase").addEventListener("change", onApiBase);
   $("#bookingList").addEventListener("click", onBookingAction);
+
+  $("#reloadChats").addEventListener("click", () => loadChatThreads());
+  $("#chatThreadList").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-thread]");
+    if (button) openChatThread(button.getAttribute("data-thread"));
+  });
+  $("#chatReplyForm").addEventListener("submit", sendChatReply);
+  $("#chatReplyInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      $("#chatReplyForm").requestSubmit();
+    }
+  });
   $("#scheduleForm").addEventListener("submit", onScheduleSubmit);
   $("#scheduleCancel").addEventListener("click", closeSchedule);
   $("#scheduleModal").addEventListener("click", (event) => {
