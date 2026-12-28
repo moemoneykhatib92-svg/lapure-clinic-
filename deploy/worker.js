@@ -10,6 +10,12 @@ const MAIL_FROM = "moemoneykhatib92@gmail.com";
 const MAIL_FROM_NAME = "LaPure Medical Clinic";
 const SMTP_HOST = "smtp.gmail.com";
 const APPROVAL_SUBJECT = "Your appointment at LaPure Medical Clinic is approved";
+const REMINDER_SUBJECT = "Reminder: your appointment at LaPure Medical Clinic is tomorrow";
+const SITE_ORIGIN = "https://lapure-clinic-31c711.freebuff.site";
+// Jordan time is UTC+3 all year. Clinic hours: Saturday to Thursday, 10:00-19:00.
+const JORDAN_OFFSET_MS = 3 * 60 * 60 * 1000;
+const REMINDER_CHECK_GAP_MS = 5 * 60 * 1000;
+const AUTO_REPLY_GAP_MS = 12 * 60 * 60 * 1000;
 const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, note: 500 };
 
 // Social photos: the Worker checks the clinic's Instagram and Facebook through
@@ -130,6 +136,26 @@ const ensureSchema = async (env) => {
   if (!bookingColumnNames.has("appointment_time")) {
     await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN appointment_time TEXT`).run();
   }
+  if (!bookingColumnNames.has("reminder_sent_at")) {
+    await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN reminder_sent_at TEXT`).run();
+  }
+  if (!bookingColumnNames.has("reminder_token")) {
+    await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN reminder_token TEXT`).run();
+  }
+  if (!bookingColumnNames.has("reminder_response")) {
+    await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN reminder_response TEXT`).run();
+  }
+  if (!bookingColumnNames.has("reminder_answered_at")) {
+    await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN reminder_answered_at TEXT`).run();
+  }
+  const chatThreadColumns = await env.DB.prepare(`PRAGMA table_info(chat_threads)`).all();
+  const chatThreadColumnNames = new Set((chatThreadColumns.results || []).map((column) => column.name));
+  if (!chatThreadColumnNames.has("auto_reply_at")) {
+    await env.DB.prepare(`ALTER TABLE chat_threads ADD COLUMN auto_reply_at TEXT`).run();
+  }
+  if (!chatThreadColumnNames.has("lang")) {
+    await env.DB.prepare(`ALTER TABLE chat_threads ADD COLUMN lang TEXT`).run();
+  }
   const mailColumns = await env.DB.prepare(`PRAGMA table_info(mails)`).all();
   const hasMailName = (mailColumns.results || []).some((column) => column.name === "name");
   if (!hasMailName) {
@@ -173,6 +199,8 @@ const toBooking = (row) => ({
   emailedAt: row.emailed_at || "",
   appointmentDate: row.appointment_date || "",
   appointmentTime: row.appointment_time || "",
+  reminderSentAt: row.reminder_sent_at || "",
+  reminderResponse: row.reminder_response || "",
 });
 
 const isDate = (value) => {
@@ -239,6 +267,34 @@ const readJson = async (request) => {
   }
 };
 
+// Jordan date and clock from a moment in time (Jordan is UTC+3 all year).
+const jordanParts = (ms = Date.now()) => {
+  const date = new Date(ms + JORDAN_OFFSET_MS);
+  return {
+    date: date.toISOString().slice(0, 10),
+    weekday: date.getUTCDay(),
+    hour: date.getUTCHours(),
+  };
+};
+
+const addDays = (dateStr, days) => {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+};
+
+// The clinic is open Saturday to Thursday, 10:00-19:00 Jordan time. Friday is closed.
+const clinicOpenNow = () => {
+  const now = jordanParts();
+  return now.weekday !== 5 && now.hour >= 10 && now.hour < 19;
+};
+
+const randomToken = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+};
+
 const createBooking = async (request, env, headers) => {
   const body = await readJson(request);
   if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400, headers);
@@ -301,10 +357,15 @@ const setStatus = async (request, env, headers) => {
   const appointment = { appointmentDate, appointmentTime };
 
   const decidedAt = status === "pending" ? "" : new Date().toISOString();
+  const dateChanged = appointmentDate !== booking.appointmentDate || appointmentTime !== booking.appointmentTime;
   await env.DB.prepare(
-    `UPDATE bookings SET status = ?, note = ?, decided_at = ?, appointment_date = ?, appointment_time = ? WHERE id = ?`
+    `UPDATE bookings SET status = ?, note = ?, decided_at = ?, appointment_date = ?, appointment_time = ?,
+       reminder_sent_at = CASE WHEN ? = 1 THEN NULL ELSE reminder_sent_at END,
+       reminder_response = CASE WHEN ? = 1 THEN NULL ELSE reminder_response END,
+       reminder_answered_at = CASE WHEN ? = 1 THEN NULL ELSE reminder_answered_at END
+     WHERE id = ?`
   )
-    .bind(status, note, decidedAt, appointmentDate, appointmentTime, id)
+    .bind(status, note, decidedAt, appointmentDate, appointmentTime, dateChanged ? 1 : 0, dateChanged ? 1 : 0, dateChanged ? 1 : 0, id)
     .run();
 
   if (status !== "approved" || booking.emailedAt) {
@@ -416,7 +477,7 @@ const approvalHtml = (booking) => {
 };
 
 // Gmail SMTP: try port 465 (TLS) first, then port 587 (STARTTLS).
-const deliverApprovalEmail = async (env, to, text, html) => {
+const deliverApprovalEmail = async (env, to, text, html, subject = APPROVAL_SUBJECT) => {
   const { connect } = await import("cloudflare:sockets");
   const user = String(env.SMTP_USER || MAIL_FROM).trim();
   const pass = String(env.SMTP_PASS || "").replace(/\s+/g, "");
@@ -437,7 +498,7 @@ const deliverApprovalEmail = async (env, to, text, html) => {
         from: MAIL_FROM,
         fromName: MAIL_FROM_NAME,
         to,
-        subject: APPROVAL_SUBJECT,
+        subject,
         text,
         html,
       });
@@ -470,10 +531,17 @@ const sendApprovalEmail = async (request, env, headers) => {
   }
 
   if (picked.date) {
+    const dateChanged = picked.date !== booking.appointmentDate || picked.time !== booking.appointmentTime;
     booking.appointmentDate = picked.date;
     booking.appointmentTime = picked.time;
-    await env.DB.prepare(`UPDATE bookings SET appointment_date = ?, appointment_time = ? WHERE id = ?`)
-      .bind(picked.date, picked.time, id)
+    await env.DB.prepare(
+      `UPDATE bookings SET appointment_date = ?, appointment_time = ?,
+         reminder_sent_at = CASE WHEN ? = 1 THEN NULL ELSE reminder_sent_at END,
+         reminder_response = CASE WHEN ? = 1 THEN NULL ELSE reminder_response END,
+         reminder_answered_at = CASE WHEN ? = 1 THEN NULL ELSE reminder_answered_at END
+       WHERE id = ?`
+    )
+      .bind(picked.date, picked.time, dateChanged ? 1 : 0, dateChanged ? 1 : 0, dateChanged ? 1 : 0, id)
       .run();
   }
   const appointment = { appointmentDate: booking.appointmentDate, appointmentTime: booking.appointmentTime };
@@ -498,6 +566,204 @@ const sendApprovalEmail = async (request, env, headers) => {
   const emailedAt = new Date().toISOString();
   await env.DB.prepare(`UPDATE bookings SET emailed_at = ? WHERE id = ?`).bind(emailedAt, id).run();
   return json({ ok: true, emailedAt, ...appointment }, 200, headers);
+};
+
+/* ---------- Appointment reminder: one email one day before the visit ---------- */
+
+const reminderLinks = (token) => ({
+  confirm: `${SITE_ORIGIN}/api/bookings/visit?token=${token}&action=confirm`,
+  cancel: `${SITE_ORIGIN}/api/bookings/visit?token=${token}&action=cancel`,
+});
+
+const reminderText = (booking, token) => {
+  const links = reminderLinks(token);
+  const lines = [
+    `Hello ${booking.name},`,
+    "",
+    "This is a reminder that your appointment at LaPure Medical Clinic is tomorrow.",
+    `Your appointment: ${formatAppointment(booking.appointmentDate, booking.appointmentTime)}`,
+    "",
+    "Please tell us if you will come:",
+    `Confirm the appointment: ${links.confirm}`,
+    `Cancel the appointment: ${links.cancel}`,
+    "",
+    CONTACT_EN,
+    "",
+    MAIL_FROM_NAME,
+    "",
+    "----------------------------------------",
+    "",
+    `مرحبًا ${booking.name}،`,
+    "",
+    "هذا تذكير بأن موعدك في عيادة LaPure الطبية غدًا.",
+    `موعدك: ${formatAppointmentAr(booking.appointmentDate, booking.appointmentTime)}`,
+    "",
+    "يرجى إخبارنا إذا كنت ستحضر:",
+    `تأكيد الموعد: ${links.confirm}`,
+    `إلغاء الموعد: ${links.cancel}`,
+    "",
+    CONTACT_AR,
+    "",
+    "عيادة LaPure الطبية",
+  ];
+  return lines.join("\r\n");
+};
+
+const reminderHtml = (booking, token) => {
+  const links = reminderLinks(token);
+  const p = 'style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#332c28;"';
+  const button =
+    'style="display:inline-block;margin:0 8px 8px 0;padding:11px 20px;border-radius:6px;font-size:14px;text-decoration:none;"';
+  const en = [
+    `<p ${p}>Hello ${escapeHtml(booking.name)},</p>`,
+    `<p ${p}>This is a reminder that your appointment at LaPure Medical Clinic is tomorrow.</p>`,
+    `<p ${p}><strong>Your appointment:</strong> ${escapeHtml(formatAppointment(booking.appointmentDate, booking.appointmentTime))}</p>`,
+    `<p ${p}>Please tell us if you will come:</p>`,
+    `<p>${`<a href="${escapeHtml(links.confirm)}" ${button}background:#2b2320;color:#ffffff;">Confirm the appointment</a>`}` +
+      `<a href="${escapeHtml(links.cancel)}" ${button}border:1px solid #9a7d4a;color:#2b2320;">Cancel the appointment</a></p>`,
+    `<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#8a8076;word-break:break-all;">If the buttons do not open, copy this link: ${escapeHtml(links.confirm)}</p>`,
+  ];
+  const ar = [
+    `<p ${p}>مرحبًا ${escapeHtml(booking.name)}،</p>`,
+    `<p ${p}>هذا تذكير بأن موعدك في عيادة LaPure الطبية غدًا.</p>`,
+    `<p ${p}><strong>موعدك:</strong> ${escapeHtml(formatAppointmentAr(booking.appointmentDate, booking.appointmentTime))}</p>`,
+    `<p ${p}>يرجى إخبارنا إذا كنت ستحضر:</p>`,
+    `<p><a href="${escapeHtml(links.confirm)}" ${button}background:#2b2320;color:#ffffff;">تأكيد الموعد</a>` +
+      `<a href="${escapeHtml(links.cancel)}" ${button}border:1px solid #9a7d4a;color:#2b2320;">إلغاء الموعد</a></p>`,
+  ];
+  return (
+    '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+    '<body style="margin:0;padding:24px 12px;background:#f6f3ed;font-family:Arial,Helvetica,sans-serif;">' +
+    '<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e0d3;border-radius:10px;padding:26px 30px;">' +
+    BRAND_HTML +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:0 0 20px;">' +
+    `<div dir="ltr" lang="en">${en.join("")}</div>` +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0;">' +
+    `<div dir="rtl" lang="ar" style="text-align:right;">${ar.join("")}</div>` +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0 14px;">' +
+    '<p style="margin:0;text-align:center;font-size:12px;color:#8a8076;">LaPure Medical Clinic &middot; عيادة LaPure الطبية</p>' +
+    "</div></body></html>"
+  );
+};
+
+// Sends the reminder emails for visits that are tomorrow (Jordan date). Runs on
+// API traffic, at most once every few minutes, and never sends twice for the
+// same booking.
+let reminderCheckedAt = 0;
+const runReminders = async (env) => {
+  if (!env.SMTP_PASS) return;
+  if (Date.now() - reminderCheckedAt < 60 * 1000) return;
+  reminderCheckedAt = Date.now();
+  try {
+    const meta = await env.DB.prepare(`SELECT value FROM social_meta WHERE key = 'reminder_check'`).first();
+    const last = meta && meta.value ? Date.parse(meta.value) : 0;
+    if (last && Date.now() - last < REMINDER_CHECK_GAP_MS) return;
+    await env.DB.prepare(
+      `INSERT INTO social_meta (key, value) VALUES ('reminder_check', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+    )
+      .bind(new Date().toISOString())
+      .run();
+
+    const tomorrow = addDays(jordanParts().date, 1);
+    const result = await env.DB.prepare(
+      `SELECT * FROM bookings
+       WHERE status = 'approved' AND appointment_date = ? AND appointment_time <> '' AND reminder_sent_at IS NULL
+       LIMIT 20`
+    )
+      .bind(tomorrow)
+      .all();
+    for (const row of result.results || []) {
+      const booking = toBooking(row);
+      if (!isEmail(booking.email)) continue;
+      let token = row.reminder_token || "";
+      if (!token) {
+        token = randomToken();
+        await env.DB.prepare(`UPDATE bookings SET reminder_token = ? WHERE id = ?`).bind(token, booking.id).run();
+      }
+      try {
+        await deliverApprovalEmail(
+          env,
+          booking.email,
+          reminderText(booking, token),
+          reminderHtml(booking, token),
+          REMINDER_SUBJECT
+        );
+        await env.DB.prepare(`UPDATE bookings SET reminder_sent_at = ? WHERE id = ?`)
+          .bind(new Date().toISOString(), booking.id)
+          .run();
+      } catch (error) {
+        console.error("Reminder email failed:", error && error.stage, error && error.code, error && error.message);
+      }
+    }
+  } catch (error) {
+    console.error("Reminder check failed:", error && error.message);
+  }
+};
+
+// A small page for the confirm and cancel links in the reminder email.
+const visitPage = (heading, en, ar, good) =>
+  '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<meta name="robots" content="noindex"><title>' +
+  escapeHtml(heading) +
+  '</title><style>body{margin:0;padding:32px 16px;background:#f6f3ed;font-family:Arial,Helvetica,sans-serif;color:#2b2320;}' +
+  '.card{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e6e0d3;border-radius:10px;padding:28px 26px;text-align:center;}' +
+  '.brand{font-family:Georgia,\'Times New Roman\',serif;font-size:32px;letter-spacing:4px;}' +
+  '.sub{font-size:11px;letter-spacing:2px;color:#9a7d4a;margin:4px 0 22px;}' +
+  'h1{font-size:22px;margin:0 0 14px;}p{font-size:15px;line-height:1.6;margin:0 0 12px;}' +
+  '.ar{direction:rtl;text-align:right;border-top:1px solid #e6e0d3;margin-top:20px;padding-top:18px;}' +
+  '.tag{display:inline-block;padding:4px 12px;border-radius:20px;font-size:12px;background:' +
+  (good ? '#e7f2e9;color:#245c33;' : '#f7e6e3;color:#8a2d20;') +
+  '}</style></head><body><div class="card"><div class="brand">LaPure</div>' +
+  '<div class="sub">MEDICAL CLINIC &middot; عيادة طبية</div>' +
+  '<h1>' +
+  escapeHtml(heading) +
+  '</h1><div dir="ltr"><p>' +
+  escapeHtml(en) +
+  '</p></div><div class="ar" lang="ar"><p>' +
+  escapeHtml(ar) +
+  '</p></div></div></body></html>';
+
+// The visitor confirmed or cancelled the visit from the reminder email.
+const reminderAction = async (env, url) => {
+  const respond = (heading, en, ar, good, status = 200) =>
+    new Response(visitPage(heading, en, ar, good), {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  const token = clean(url.searchParams.get("token"), 80);
+  const rawAction = url.searchParams.get("action");
+  const action = rawAction === "confirm" || rawAction === "cancel" ? rawAction : "";
+  if (!/^[a-f0-9]{32,64}$/.test(token) || !action) {
+    return respond("Link not valid", "This link is not valid. Please call the clinic.", "هذا الرابط غير صالح. يرجى الاتصال بالعيادة.", false, 400);
+  }
+  const row = await env.DB.prepare(`SELECT * FROM bookings WHERE reminder_token = ?`).bind(token).first();
+  if (!row) {
+    return respond("Link not valid", "This link is not valid. Please call the clinic.", "هذا الرابط غير صالح. يرجى الاتصال بالعيادة.", false, 404);
+  }
+  const booking = toBooking(row);
+  const whenEn = booking.appointmentDate && booking.appointmentTime ? formatAppointment(booking.appointmentDate, booking.appointmentTime) : "";
+  const whenAr = booking.appointmentDate && booking.appointmentTime ? formatAppointmentAr(booking.appointmentDate, booking.appointmentTime) : "";
+  const callEn = "Call us on +962 6 592 2459 or +962 77 506 0100.";
+  const callAr = "اتصل بنا على ‎+962 6 592 2459 أو ‎+962 77 506 0100.";
+  const now = new Date().toISOString();
+
+  if (booking.reminderResponse === "confirmed") {
+    return respond("Appointment confirmed", `Your appointment is already confirmed: ${whenEn}`, `موعدك مؤكد بالفعل: ${whenAr}`, true);
+  }
+  if (booking.reminderResponse === "cancelled" || booking.status !== "approved") {
+    return respond("Appointment cancelled", `Your appointment is cancelled. To book a new time, ${callEn}`, `تم إلغاء موعدك. لحجز وقت جديد، ${callAr}`, false);
+  }
+  if (action === "confirm") {
+    await env.DB.prepare(`UPDATE bookings SET reminder_response = 'confirmed', reminder_answered_at = ? WHERE id = ?`)
+      .bind(now, booking.id)
+      .run();
+    return respond("Thank you. Your appointment is confirmed.", `Your appointment: ${whenEn}. If you need to change it, ${callEn}`, `موعدك: ${whenAr}. إذا أردت تغييره، ${callAr}`, true);
+  }
+  await env.DB.prepare(`UPDATE bookings SET status = 'declined', decided_at = ?, reminder_response = 'cancelled', reminder_answered_at = ? WHERE id = ?`)
+    .bind(now, now, booking.id)
+    .run();
+  return respond("Appointment cancelled", `Your appointment is cancelled. To book a new time, ${callEn}`, `تم إلغاء موعدك. لحجز وقت جديد، ${callAr}`, false);
 };
 
 const deleteBooking = async (request, env, headers) => {
@@ -869,6 +1135,7 @@ const chatSendVisitor = async (request, env, headers) => {
   const text = cleanChatText(body.text, CHAT_LIMITS.text);
   if (!text) return json({ error: "Write a message first." }, 400, headers);
   const name = clean(body.name, CHAT_LIMITS.name);
+  const lang = body.lang === "ar" ? "ar" : "en";
 
   const now = new Date().toISOString();
   const minuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
@@ -882,14 +1149,15 @@ const chatSendVisitor = async (request, env, headers) => {
   }
 
   await env.DB.prepare(
-    `INSERT INTO chat_threads (id, name, created_at, last_at, last_sender, admin_read_at)
-     VALUES (?, ?, ?, ?, 'visitor', NULL)
+    `INSERT INTO chat_threads (id, name, created_at, last_at, last_sender, admin_read_at, lang)
+     VALUES (?, ?, ?, ?, 'visitor', NULL, ?)
      ON CONFLICT(id) DO UPDATE SET
        name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE chat_threads.name END,
        last_at = excluded.last_at,
-       last_sender = 'visitor'`
+       last_sender = 'visitor',
+       lang = excluded.lang`
   )
-    .bind(threadId, name, now, now)
+    .bind(threadId, name, now, now, lang)
     .run();
   await env.DB.prepare(
     `INSERT INTO chat_messages (id, thread_id, sender, text, created_at) VALUES (?, ?, 'visitor', ?, ?)`
@@ -897,7 +1165,34 @@ const chatSendVisitor = async (request, env, headers) => {
     .bind(crypto.randomUUID(), threadId, text, now)
     .run();
 
-  return json({ ok: true, messages: await chatMessageList(env, threadId) }, 200, headers);
+  const autoReply = await chatAutoReply(env, threadId, lang, now);
+  return json({ ok: true, messages: await chatMessageList(env, threadId), autoReply }, 200, headers);
+};
+
+// Outside clinic hours, the chat answers once with the clinic hours.
+// It repeats only after 12 hours, so a visitor gets one clear answer.
+const CHAT_AUTO_REPLY = {
+  en: "Thank you for your message. The clinic is closed now. Working hours are Saturday to Thursday, 10:00 AM to 7:00 PM. We will reply when we open.",
+  ar: "شكرًا لرسالتك. العيادة مغلقة الآن. ساعات العمل من السبت إلى الخميس، من 10:00 صباحًا حتى 7:00 مساءً. سنرد عليك عند فتح العيادة.",
+};
+
+const chatAutoReply = async (env, threadId, lang, now) => {
+  if (clinicOpenNow()) return false;
+  const row = await env.DB.prepare(`SELECT auto_reply_at FROM chat_threads WHERE id = ?`).bind(threadId).first();
+  const last = row && row.auto_reply_at ? Date.parse(row.auto_reply_at) : 0;
+  if (last && Date.now() - last < AUTO_REPLY_GAP_MS) return false;
+  const at = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO chat_messages (id, thread_id, sender, text, created_at) VALUES (?, ?, 'clinic', ?, ?)`
+  )
+    .bind(crypto.randomUUID(), threadId, CHAT_AUTO_REPLY[lang === "ar" ? "ar" : "en"], at)
+    .run();
+  await env.DB.prepare(
+    `UPDATE chat_threads SET last_at = ?, last_sender = 'clinic', auto_reply_at = ? WHERE id = ?`
+  )
+    .bind(at, at, threadId)
+    .run();
+  return true;
 };
 
 // Public: a visitor reads their own conversation. The random thread ID is the key.
@@ -1057,8 +1352,62 @@ const adminChatEvents = async (request, env, headers) => {
   });
 };
 
+/* ---------- Simple visit stats for the admin dashboard ---------- */
+
+// Counts for the last 8 weeks, oldest first. Weeks start on Monday.
+// forms: appointment form requests sent; bookings: approved visits by
+// appointment date; chats: conversations started.
+const STATS_WEEKS = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const dayNumber = (dateStr) => {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
+};
+
+const mondayOf = (dateStr) => {
+  const number = dayNumber(dateStr);
+  const weekday = new Date(number * DAY_MS).getUTCDay();
+  return new Date((number - ((weekday + 6) % 7)) * DAY_MS).toISOString().slice(0, 10);
+};
+
+const adminStats = async (env, headers) => {
+  const monday = mondayOf(jordanParts().date);
+  const weeks = [];
+  const byStart = new Map();
+  for (let index = STATS_WEEKS - 1; index >= 0; index -= 1) {
+    const start = new Date(dayNumber(monday) * DAY_MS - index * 7 * DAY_MS).toISOString().slice(0, 10);
+    const row = { start, forms: 0, bookings: 0, chats: 0 };
+    weeks.push(row);
+    byStart.set(start, row);
+  }
+  const add = (dateStr, key) => {
+    if (!dateStr) return;
+    const row = byStart.get(mondayOf(dateStr));
+    if (row) row[key] += 1;
+  };
+
+  const bookings = await env.DB.prepare(`SELECT created_at, status, appointment_date FROM bookings`).all();
+  for (const row of bookings.results || []) {
+    const created = Date.parse(row.created_at || "");
+    if (Number.isFinite(created)) add(jordanParts(created).date, "forms");
+    if (row.status === "approved" && row.appointment_date) add(row.appointment_date, "bookings");
+  }
+  const threads = await env.DB.prepare(`SELECT created_at FROM chat_threads`).all();
+  for (const row of threads.results || []) {
+    const created = Date.parse(row.created_at || "");
+    if (Number.isFinite(created)) add(jordanParts(created).date, "chats");
+  }
+
+  const totals = weeks.reduce(
+    (sum, row) => ({ forms: sum.forms + row.forms, bookings: sum.bookings + row.bookings, chats: sum.chats + row.chats }),
+    { forms: 0, bookings: 0, chats: 0 }
+  );
+  return json({ weeks, totals }, 200, headers);
+};
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
@@ -1069,6 +1418,12 @@ export default {
       await ensureSchema(env);
     } catch (error) {
       return json({ error: "Storage is not ready." }, 503, headers);
+    }
+
+    // Send the reminder emails for visits that are tomorrow. This is throttled
+    // and runs in the background, so it does not slow down the request.
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(runReminders(env));
     }
 
     const path = url.pathname;
@@ -1084,6 +1439,10 @@ export default {
 
     if (path === "/api/social/image" && request.method === "GET") {
       return getSocialImage(request, env, headers, url);
+    }
+
+    if (path === "/api/bookings/visit" && request.method === "GET") {
+      return reminderAction(env, url);
     }
 
     if (path === "/api/chat/send" && request.method === "POST") {
@@ -1146,6 +1505,10 @@ export default {
 
     if (path === "/api/chat/events" && request.method === "GET") {
       return adminChatEvents(request, env, headers);
+    }
+
+    if (path === "/api/stats" && request.method === "GET") {
+      return adminStats(env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);

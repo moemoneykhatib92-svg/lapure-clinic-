@@ -222,7 +222,7 @@ const AR = {
   "contact.visit.text": "مجمع الحجر الأسود، 101<br />عمّان، الأردن",
   "contact.maps": "افتح في الخرائط",
   "contact.call": "اتصل بنا",
-  "contact.callNote": "السبت–الخميس، 10:00–19:00",
+  "contact.callNote": "السبت–الخميس، 10:00 صباحًا–7:00 مساءً",
   "contact.email": "البريد الإلكتروني",
   "contact.emailNote": "نرد خلال يوم عمل واحد.",
   "contact.follow": "تابعنا",
@@ -854,6 +854,7 @@ const CHAT_API = CHAT_ORIGIN + "/api/chat";
 const CHAT_POLL_MS = 2000;
 const CHAT_ID_KEY = "lapure-chat-id";
 const CHAT_NAME_KEY = "lapure-chat-name";
+const CHAT_HISTORY_KEY = "lapure-chat-history";
 
 const chatCopy = (key, en, ar) => cmsText(key, lang === "ar" ? (AR[key] || ar) : en);
 
@@ -880,6 +881,30 @@ try {
 } catch (error) {
   if (!chatId) chatId = newChatId();
 }
+
+// Saved chat history: the messages stay on this phone, so the visitor sees the
+// old conversation at once when they come back, even before the page connects.
+const chatHistoryRead = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || "null");
+    if (saved && saved.id === chatId && Array.isArray(saved.messages)) {
+      return saved.messages
+        .filter((message) => message && typeof message.text === "string" && message.id)
+        .slice(-200);
+    }
+  } catch (error) {
+    /* storage may be off or the saved copy is not valid JSON */
+  }
+  return [];
+};
+
+const chatHistoryWrite = () => {
+  try {
+    localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify({ id: chatId, messages: chatMessages.slice(-200) }));
+  } catch (error) {
+    /* storage may be off */
+  }
+};
 
 const chatSetError = (text) => {
   if (chatError) chatError.textContent = text || "";
@@ -964,6 +989,7 @@ const loadChatMessages = async (silent) => {
     const changed = next.length !== chatMessages.length || next.some((message, index) => message.id !== chatMessages[index].id);
     if (changed) {
       chatMessages = next;
+      chatHistoryWrite();
       renderChat();
       const latestClinic = [...next].reverse().find((message) => message.sender === "clinic");
       if (latestClinic) {
@@ -1036,7 +1062,7 @@ const sendChatMessage = async (event) => {
     const response = await fetch(`${CHAT_API}/send`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ threadId: chatId, text, name: nameValue }),
+      body: JSON.stringify({ threadId: chatId, text, name: nameValue, lang }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -1045,6 +1071,7 @@ const sendChatMessage = async (event) => {
       throw failure;
     }
     chatMessages = Array.isArray(data.messages) ? data.messages : chatMessages;
+    chatHistoryWrite();
     const seenClinic = [...chatMessages].reverse().find((message) => message.sender === "clinic");
     if (seenClinic) chatClinicSeen = seenClinic.id;
     chatInput.value = "";
@@ -1089,7 +1116,15 @@ if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) loadChatMessages(true);
   });
+  const savedChat = chatHistoryRead();
+  if (savedChat.length) {
+    chatMessages = savedChat;
+    const seenClinic = [...savedChat].reverse().find((message) => message.sender === "clinic");
+    if (seenClinic) chatClinicSeen = seenClinic.id;
+    renderChat();
+  }
   startChatPolling();
+  loadChatMessages(true);
   langToggle.addEventListener("click", () => {
     renderChat();
     chatSetError("");

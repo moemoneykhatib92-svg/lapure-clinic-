@@ -237,6 +237,77 @@ a { color: inherit; }
 .block h3 { font-size: 1.35rem; margin-bottom: 12px; }
 .block > .hint:last-child { margin-bottom: 0; }
 
+/* ---------- Booking status chart ---------- */
+
+.status-chart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px;
+  margin: 4px 0 16px;
+}
+.status-donut {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgba(29, 42, 35, 0.08);
+  flex: none;
+}
+.status-donut-center {
+  position: absolute;
+  inset: 26px;
+  border-radius: 50%;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+.status-donut-total { font-family: var(--serif); font-size: 2rem; }
+.status-donut-label { font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); }
+.status-legend { display: grid; gap: 10px; min-width: 210px; flex: 1 1 210px; }
+.status-legend-row {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+}
+.status-dot { width: 12px; height: 12px; border-radius: 50%; }
+.status-legend-name { color: var(--ink-soft); }
+.status-legend-count { font-variant-numeric: tabular-nums; font-weight: 500; }
+.status-legend-percent { color: var(--ink-mute); font-size: 0.78rem; min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Visit stats ---------- */
+
+.stats-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 4px 0 18px;
+}
+.stats-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.stats-total-value { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; }
+.stats-total-label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+.stats-weeks { overflow-x: auto; margin-bottom: 14px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.stats-table th, .stats-table td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.stats-table thead th { font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); font-weight: 500; }
+.stats-table tbody th { font-weight: 400; color: var(--ink-soft); white-space: nowrap; }
+.stats-table tr.is-current th { color: var(--ink); }
+.stats-num { display: inline-block; min-width: 1.6em; font-variant-numeric: tabular-nums; }
+.stats-bar { display: inline-block; width: 90px; height: 6px; background: rgba(29, 42, 35, 0.08); vertical-align: middle; }
+.stats-bar span { display: block; height: 100%; background: var(--sage); }
+
 .list, .steps { margin: 0; padding-left: 18px; color: var(--ink-soft); font-size: 0.9rem; }
 .list li, .steps li { margin-bottom: 8px; }
 .list strong, .steps strong { color: var(--ink); font-weight: 500; }

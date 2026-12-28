@@ -23,6 +23,12 @@ const MAIL_FROM = "moemoneykhatib92@gmail.com";
 const MAIL_FROM_NAME = "LaPure Medical Clinic";
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const APPROVAL_SUBJECT = "Your appointment at LaPure Medical Clinic is approved";
+const REMINDER_SUBJECT = "Reminder: your appointment at LaPure Medical Clinic is tomorrow";
+const SITE_ORIGIN = `http://127.0.0.1:${PORT}`;
+// Jordan time is UTC+3 all year. Clinic hours: Saturday to Thursday, 10:00-19:00.
+const JORDAN_OFFSET_MS = 3 * 60 * 60 * 1000;
+const REMINDER_CHECK_GAP_MS = 5 * 60 * 1000;
+const AUTO_REPLY_GAP_MS = 12 * 60 * 60 * 1000;
 
 // Gives the shared SMTP client a socket with readable/writable streams.
 const wrapNodeSocket = (raw, hostname) => ({
@@ -104,6 +110,34 @@ const readAppointment = (body) => {
   return { date: dateRaw, time: timeRaw };
 };
 
+// Jordan date and clock from a moment in time (Jordan is UTC+3 all year).
+const jordanParts = (ms = Date.now()) => {
+  const date = new Date(ms + JORDAN_OFFSET_MS);
+  return {
+    date: date.toISOString().slice(0, 10),
+    weekday: date.getUTCDay(),
+    hour: date.getUTCHours(),
+  };
+};
+
+const addDays = (dateStr, days) => {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+};
+
+// The clinic is open Saturday to Thursday, 10:00-19:00 Jordan time. Friday is closed.
+const clinicOpenNow = () => {
+  const now = jordanParts();
+  return now.weekday !== 5 && now.hour >= 10 && now.hour < 19;
+};
+
+const randomToken = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+};
+
 const approvalText = (booking) => {
   const lines = [
     `Hello ${booking.name},`,
@@ -182,7 +216,7 @@ const approvalHtml = (booking) => {
   );
 };
 
-const deliverApprovalEmail = async (to, text, html) => {
+const deliverApprovalEmail = async (to, text, html, subject = APPROVAL_SUBJECT) => {
   const user = String(process.env.SMTP_USER || MAIL_FROM).trim();
   const pass = String(process.env.SMTP_PASS || "").replace(/\s+/g, "");
   const attempts = [
@@ -202,7 +236,7 @@ const deliverApprovalEmail = async (to, text, html) => {
         from: MAIL_FROM,
         fromName: MAIL_FROM_NAME,
         to,
-        subject: APPROVAL_SUBJECT,
+        subject,
         text,
         html,
       });
@@ -215,6 +249,177 @@ const deliverApprovalEmail = async (to, text, html) => {
     }
   }
   throw lastError || new Error("Mail failed.");
+};
+
+/* ---------- Appointment reminder: one email one day before the visit ---------- */
+
+const reminderLinks = (token) => ({
+  confirm: `${SITE_ORIGIN}/api/bookings/visit?token=${token}&action=confirm`,
+  cancel: `${SITE_ORIGIN}/api/bookings/visit?token=${token}&action=cancel`,
+});
+
+const reminderText = (booking, token) => {
+  const links = reminderLinks(token);
+  return [
+    `Hello ${booking.name},`,
+    "",
+    "This is a reminder that your appointment at LaPure Medical Clinic is tomorrow.",
+    `Your appointment: ${formatAppointment(booking.appointmentDate, booking.appointmentTime)}`,
+    "",
+    "Please tell us if you will come:",
+    `Confirm the appointment: ${links.confirm}`,
+    `Cancel the appointment: ${links.cancel}`,
+    "",
+    CONTACT_EN,
+    "",
+    MAIL_FROM_NAME,
+    "",
+    "----------------------------------------",
+    "",
+    `مرحبًا ${booking.name}،`,
+    "",
+    "هذا تذكير بأن موعدك في عيادة LaPure الطبية غدًا.",
+    `موعدك: ${formatAppointmentAr(booking.appointmentDate, booking.appointmentTime)}`,
+    "",
+    "يرجى إخبارنا إذا كنت ستحضر:",
+    `تأكيد الموعد: ${links.confirm}`,
+    `إلغاء الموعد: ${links.cancel}`,
+    "",
+    CONTACT_AR,
+    "",
+    "عيادة LaPure الطبية",
+  ].join("\r\n");
+};
+
+const reminderHtml = (booking, token) => {
+  const links = reminderLinks(token);
+  const p = 'style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#332c28;"';
+  const button =
+    'style="display:inline-block;margin:0 8px 8px 0;padding:11px 20px;border-radius:6px;font-size:14px;text-decoration:none;"';
+  const en = [
+    `<p ${p}>Hello ${escapeHtml(booking.name)},</p>`,
+    `<p ${p}>This is a reminder that your appointment at LaPure Medical Clinic is tomorrow.</p>`,
+    `<p ${p}><strong>Your appointment:</strong> ${escapeHtml(formatAppointment(booking.appointmentDate, booking.appointmentTime))}</p>`,
+    `<p ${p}>Please tell us if you will come:</p>`,
+    `<p><a href="${escapeHtml(links.confirm)}" ${button}background:#2b2320;color:#ffffff;">Confirm the appointment</a>` +
+      `<a href="${escapeHtml(links.cancel)}" ${button}border:1px solid #9a7d4a;color:#2b2320;">Cancel the appointment</a></p>`,
+    `<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#8a8076;word-break:break-all;">If the buttons do not open, copy this link: ${escapeHtml(links.confirm)}</p>`,
+  ];
+  const ar = [
+    `<p ${p}>مرحبًا ${escapeHtml(booking.name)}،</p>`,
+    `<p ${p}>هذا تذكير بأن موعدك في عيادة LaPure الطبية غدًا.</p>`,
+    `<p ${p}><strong>موعدك:</strong> ${escapeHtml(formatAppointmentAr(booking.appointmentDate, booking.appointmentTime))}</p>`,
+    `<p ${p}>يرجى إخبارنا إذا كنت ستحضر:</p>`,
+    `<p><a href="${escapeHtml(links.confirm)}" ${button}background:#2b2320;color:#ffffff;">تأكيد الموعد</a>` +
+      `<a href="${escapeHtml(links.cancel)}" ${button}border:1px solid #9a7d4a;color:#2b2320;">إلغاء الموعد</a></p>`,
+  ];
+  return (
+    '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+    '<body style="margin:0;padding:24px 12px;background:#f6f3ed;font-family:Arial,Helvetica,sans-serif;">' +
+    '<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e0d3;border-radius:10px;padding:26px 30px;">' +
+    BRAND_HTML +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:0 0 20px;">' +
+    `<div dir="ltr" lang="en">${en.join("")}</div>` +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0;">' +
+    `<div dir="rtl" lang="ar" style="text-align:right;">${ar.join("")}</div>` +
+    '<hr style="border:0;border-top:1px solid #e6e0d3;margin:22px 0 14px;">' +
+    '<p style="margin:0;text-align:center;font-size:12px;color:#8a8076;">LaPure Medical Clinic &middot; عيادة LaPure الطبية</p>' +
+    "</div></body></html>"
+  );
+};
+
+let reminderCheckedAt = 0;
+const runReminders = async () => {
+  if (!process.env.SMTP_PASS) return;
+  if (Date.now() - reminderCheckedAt < 60 * 1000) return;
+  reminderCheckedAt = Date.now();
+  try {
+    const rows = await readBookings();
+    const tomorrow = addDays(jordanParts().date, 1);
+    let changed = false;
+    for (const row of rows) {
+      if (row.status !== "approved" || row.appointmentDate !== tomorrow || !row.appointmentTime || row.reminderSentAt) continue;
+      if (!isEmail(row.email)) continue;
+      if (!row.reminderToken) {
+        row.reminderToken = randomToken();
+        changed = true;
+      }
+      try {
+        await deliverApprovalEmail(row.email, reminderText(row, row.reminderToken), reminderHtml(row, row.reminderToken), REMINDER_SUBJECT);
+        row.reminderSentAt = new Date().toISOString();
+        changed = true;
+      } catch (error) {
+        console.error("Reminder email failed:", error && error.stage, error && error.code, error && error.message);
+      }
+    }
+    if (changed) await writeBookings(rows);
+  } catch (error) {
+    console.error("Reminder check failed:", error && error.message);
+  }
+};
+
+const visitPage = (heading, en, ar, good) =>
+  '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<meta name="robots" content="noindex"><title>' +
+  escapeHtml(heading) +
+  '</title><style>body{margin:0;padding:32px 16px;background:#f6f3ed;font-family:Arial,Helvetica,sans-serif;color:#2b2320;}' +
+  '.card{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e6e0d3;border-radius:10px;padding:28px 26px;text-align:center;}' +
+  '.brand{font-family:Georgia,\'Times New Roman\',serif;font-size:32px;letter-spacing:4px;}' +
+  '.sub{font-size:11px;letter-spacing:2px;color:#9a7d4a;margin:4px 0 22px;}' +
+  'h1{font-size:22px;margin:0 0 14px;}p{font-size:15px;line-height:1.6;margin:0 0 12px;}' +
+  '.ar{direction:rtl;text-align:right;border-top:1px solid #e6e0d3;margin-top:20px;padding-top:18px;}</style></head>' +
+  '<body><div class="card"><div class="brand">LaPure</div>' +
+  '<div class="sub">MEDICAL CLINIC &middot; عيادة طبية</div>' +
+  '<h1>' +
+  escapeHtml(heading) +
+  '</h1><div dir="ltr"><p>' +
+  escapeHtml(en) +
+  '</p></div><div class="ar" lang="ar"><p>' +
+  escapeHtml(ar) +
+  '</p></div></div></body></html>';
+
+// The visitor confirmed or cancelled the visit from the reminder email.
+const reminderAction = async (url) => {
+  const respond = (heading, en, ar, good, status = 200) =>
+    new Response(visitPage(heading, en, ar, good), {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  const token = clean(url.searchParams.get("token"), 80);
+  const rawAction = url.searchParams.get("action");
+  const action = rawAction === "confirm" || rawAction === "cancel" ? rawAction : "";
+  if (!/^[a-f0-9]{32,64}$/.test(token) || !action) {
+    return respond("Link not valid", "This link is not valid. Please call the clinic.", "هذا الرابط غير صالح. يرجى الاتصال بالعيادة.", false, 400);
+  }
+  const rows = await readBookings();
+  const row = rows.find((item) => item.reminderToken === token);
+  if (!row) {
+    return respond("Link not valid", "This link is not valid. Please call the clinic.", "هذا الرابط غير صالح. يرجى الاتصال بالعيادة.", false, 404);
+  }
+  const whenEn = row.appointmentDate && row.appointmentTime ? formatAppointment(row.appointmentDate, row.appointmentTime) : "";
+  const whenAr = row.appointmentDate && row.appointmentTime ? formatAppointmentAr(row.appointmentDate, row.appointmentTime) : "";
+  const callEn = "Call us on +962 6 592 2459 or +962 77 506 0100.";
+  const callAr = "اتصل بنا على ‎+962 6 592 2459 أو ‎+962 77 506 0100.";
+  const now = new Date().toISOString();
+
+  if (row.reminderResponse === "confirmed") {
+    return respond("Appointment confirmed", `Your appointment is already confirmed: ${whenEn}`, `موعدك مؤكد بالفعل: ${whenAr}`, true);
+  }
+  if (row.reminderResponse === "cancelled" || row.status !== "approved") {
+    return respond("Appointment cancelled", `Your appointment is cancelled. To book a new time, ${callEn}`, `تم إلغاء موعدك. لحجز وقت جديد، ${callAr}`, false);
+  }
+  if (action === "confirm") {
+    row.reminderResponse = "confirmed";
+    row.reminderAnsweredAt = now;
+    await writeBookings(rows);
+    return respond("Thank you. Your appointment is confirmed.", `Your appointment: ${whenEn}. If you need to change it, ${callEn}`, `موعدك: ${whenAr}. إذا أردت تغييره، ${callAr}`, true);
+  }
+  row.status = "declined";
+  row.decidedAt = now;
+  row.reminderResponse = "cancelled";
+  row.reminderAnsweredAt = now;
+  await writeBookings(rows);
+  return respond("Appointment cancelled", `Your appointment is cancelled. To book a new time, ${callEn}`, `تم إلغاء موعدك. لحجز وقت جديد، ${callAr}`, false);
 };
 
 const MIME = {
@@ -318,8 +523,75 @@ const chatMessagesFor = (chat, threadId) =>
     .slice(-200)
     .map((message) => ({ id: message.id, sender: message.sender, text: message.text, createdAt: message.createdAt }));
 
+// Simple visit stats for the admin dashboard. Weeks start on Monday.
+const STATS_WEEKS = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayNumber = (dateStr) => {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
+};
+const mondayOf = (dateStr) => {
+  const number = dayNumber(dateStr);
+  const weekday = new Date(number * DAY_MS).getUTCDay();
+  return new Date((number - ((weekday + 6) % 7)) * DAY_MS).toISOString().slice(0, 10);
+};
+const localStats = async () => {
+  const monday = mondayOf(jordanParts().date);
+  const weeks = [];
+  const byStart = new Map();
+  for (let index = STATS_WEEKS - 1; index >= 0; index -= 1) {
+    const start = new Date(dayNumber(monday) * DAY_MS - index * 7 * DAY_MS).toISOString().slice(0, 10);
+    const row = { start, forms: 0, bookings: 0, chats: 0 };
+    weeks.push(row);
+    byStart.set(start, row);
+  }
+  const add = (dateStr, key) => {
+    if (!dateStr) return;
+    const row = byStart.get(mondayOf(dateStr));
+    if (row) row[key] += 1;
+  };
+  for (const row of await readBookings()) {
+    const created = Date.parse(row.createdAt || "");
+    if (Number.isFinite(created)) add(jordanParts(created).date, "forms");
+    if (row.status === "approved" && row.appointmentDate) add(row.appointmentDate, "bookings");
+  }
+  const chat = await readChat();
+  for (const thread of chat.threads) {
+    const created = Date.parse(thread.createdAt || "");
+    if (Number.isFinite(created)) add(jordanParts(created).date, "chats");
+  }
+  const totals = weeks.reduce(
+    (sum, row) => ({ forms: sum.forms + row.forms, bookings: sum.bookings + row.bookings, chats: sum.chats + row.chats }),
+    { forms: 0, bookings: 0, chats: 0 }
+  );
+  return { weeks, totals };
+};
+
+// Outside clinic hours, the chat answers once with the clinic hours.
+// It repeats only after 12 hours, so a visitor gets one clear answer.
+const CHAT_AUTO_REPLY = {
+  en: "Thank you for your message. The clinic is closed now. Working hours are Saturday to Thursday, 10:00 AM to 7:00 PM. We will reply when we open.",
+  ar: "شكرًا لرسالتك. العيادة مغلقة الآن. ساعات العمل من السبت إلى الخميس، من 10:00 صباحًا حتى 7:00 مساءً. سنرد عليك عند فتح العيادة.",
+};
+
+const chatAutoReply = (chat, thread, lang, now) => {
+  if (clinicOpenNow()) return false;
+  const last = thread.autoReplyAt ? Date.parse(thread.autoReplyAt) : 0;
+  if (last && Date.now() - last < AUTO_REPLY_GAP_MS) return false;
+  const at = new Date().toISOString();
+  chat.messages.push({ id: crypto.randomUUID(), threadId: thread.id, sender: "clinic", text: CHAT_AUTO_REPLY[lang === "ar" ? "ar" : "en"], createdAt: at });
+  thread.lastAt = at;
+  thread.lastSender = "clinic";
+  thread.autoReplyAt = at;
+  return true;
+};
+
 const handleApi = async (request, pathname) => {
   const admin = request.headers.get("x-admin-key") === ADMIN_KEY;
+
+  if (pathname === "/api/bookings/visit" && request.method === "GET") {
+    return reminderAction(new URL(request.url));
+  }
 
   if (pathname === "/api/bookings" && request.method === "POST") {
     const body = await readBody(request);
@@ -347,6 +619,10 @@ const handleApi = async (request, pathname) => {
       emailedAt: "",
       appointmentDate: "",
       appointmentTime: "",
+      reminderSentAt: "",
+      reminderToken: "",
+      reminderResponse: "",
+      reminderAnsweredAt: "",
     };
     rows.unshift(record);
     await writeBookings(rows);
@@ -361,6 +637,7 @@ const handleApi = async (request, pathname) => {
     const text = cleanChatText(body.text, 1000);
     if (!text) return json({ error: "Write a message first." }, 400);
     const name = clean(body.name, 80);
+    const lang = body.lang === "ar" ? "ar" : "en";
     const chat = await readChat();
     const now = new Date().toISOString();
     const minuteAgo = new Date(Date.now() - 60000).toISOString();
@@ -373,13 +650,15 @@ const handleApi = async (request, pathname) => {
       if (name) thread.name = name;
       thread.lastAt = now;
       thread.lastSender = "visitor";
+      thread.lang = lang;
     } else {
-      thread = { id: threadId, name, createdAt: now, lastAt: now, lastSender: "visitor", adminReadAt: "" };
+      thread = { id: threadId, name, createdAt: now, lastAt: now, lastSender: "visitor", adminReadAt: "", lang };
       chat.threads.push(thread);
     }
     chat.messages.push({ id: crypto.randomUUID(), threadId, sender: "visitor", text, createdAt: now });
+    const autoReply = chatAutoReply(chat, thread, lang, now);
     await writeChat(chat);
-    return json({ ok: true, messages: chatMessagesFor(chat, threadId) }, 200);
+    return json({ ok: true, messages: chatMessagesFor(chat, threadId), autoReply }, 200);
   }
 
   if (pathname === "/api/chat/messages" && request.method === "GET") {
@@ -409,6 +688,12 @@ const handleApi = async (request, pathname) => {
     const appointmentDate = picked.date || row.appointmentDate || "";
     const appointmentTime = picked.time || row.appointmentTime || "";
     const appointment = { appointmentDate, appointmentTime };
+    const dateChanged = appointmentDate !== (row.appointmentDate || "") || appointmentTime !== (row.appointmentTime || "");
+    if (dateChanged) {
+      row.reminderSentAt = "";
+      row.reminderResponse = "";
+      row.reminderAnsweredAt = "";
+    }
     row.status = status;
     row.note = note;
     row.decidedAt = status === "pending" ? "" : new Date().toISOString();
@@ -462,8 +747,14 @@ const handleApi = async (request, pathname) => {
     if (row.status !== "approved") return json({ error: "Approve this booking before you send the email." }, 400);
     if (!isEmail(row.email)) return json({ error: "This booking has no valid email address." }, 400);
     if (picked.date) {
+      const dateChanged = picked.date !== (row.appointmentDate || "") || picked.time !== (row.appointmentTime || "");
       row.appointmentDate = picked.date;
       row.appointmentTime = picked.time;
+      if (dateChanged) {
+        row.reminderSentAt = "";
+        row.reminderResponse = "";
+        row.reminderAnsweredAt = "";
+      }
       await writeBookings(rows);
     }
     const appointment = { appointmentDate: row.appointmentDate || "", appointmentTime: row.appointmentTime || "" };
@@ -496,6 +787,10 @@ const handleApi = async (request, pathname) => {
     const rows = await readBookings();
     await writeBookings(rows.filter((item) => item.id !== id));
     return json({ ok: true }, 200);
+  }
+
+  if (pathname === "/api/stats" && request.method === "GET") {
+    return json(await localStats(), 200);
   }
 
   if (pathname === "/api/mails" && request.method === "GET") {
@@ -719,6 +1014,8 @@ const server = Bun.serve({
         vary: "Origin",
       });
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+      // Send reminder emails for visits that are tomorrow, in the background.
+      setTimeout(() => runReminders(), 0);
       const response = await handleApi(request, url.pathname);
       headers.forEach((value, key) => response.headers.set(key, value));
       return response;

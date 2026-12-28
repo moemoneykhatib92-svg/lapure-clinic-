@@ -107,6 +107,8 @@ const state = {
   chatActiveId: "",
   chatMessages: [],
   chatReplyBusy: false,
+  visitStats: null,
+  visitStatsError: "",
 };
 const statusEl = $("#status");
 
@@ -503,6 +505,71 @@ const renderBookingStats = () => {
   $("#countDeclined").textContent = counts.declined;
   if ($("#statBookings")) $("#statBookings").textContent = counts.pending;
   if ($("#statApproved")) $("#statApproved").textContent = `${counts.approved} approved in total`;
+  renderBookingChart();
+};
+
+// Doughnut chart on the Dashboard: how many bookings are new, approved or declined.
+const renderBookingChart = () => {
+  const donut = $("#bookingDonut");
+  const legend = $("#bookingLegend");
+  const note = $("#bookingChartNote");
+  const totalEl = $("#bookingDonutTotal");
+  if (!donut || !legend || !note || !totalEl) return;
+  legend.textContent = "";
+
+  const setChartNote = (text, tone) => {
+    note.textContent = text;
+    note.className = "booking-note" + (tone ? " is-" + tone : "");
+  };
+
+  if (state.bookingsError) {
+    donut.style.background = "rgba(29, 42, 35, 0.08)";
+    totalEl.textContent = "—";
+    setChartNote(state.bookingsError, "bad");
+    return;
+  }
+
+  const counts = bookingCounts();
+  const parts = [
+    { key: "pending", label: "New requests", count: counts.pending, color: "#a8845c" },
+    { key: "approved", label: "Approved", count: counts.approved, color: "#4d6b4f" },
+    { key: "declined", label: "Declined", count: counts.declined, color: "#a14634" },
+  ];
+  const total = parts.reduce((sum, part) => sum + part.count, 0);
+  totalEl.textContent = String(total);
+
+  if (!total) {
+    donut.style.background = "rgba(29, 42, 35, 0.08)";
+  } else {
+    const stops = [];
+    let run = 0;
+    parts.forEach((part) => {
+      if (!part.count) return;
+      const start = (run / total) * 360;
+      run += part.count;
+      const end = (run / total) * 360;
+      stops.push(`${part.color} ${start.toFixed(2)}deg ${end.toFixed(2)}deg`);
+    });
+    donut.style.background = `conic-gradient(${stops.join(", ")})`;
+  }
+
+  parts.forEach((part) => {
+    const percent = total ? Math.round((part.count / total) * 100) : 0;
+    legend.append(
+      make("div", { class: "status-legend-row" }, [
+        make("span", { class: "status-dot", style: `background:${part.color}` }),
+        make("span", { class: "status-legend-name", text: part.label }),
+        make("span", { class: "status-legend-count", text: `${part.count}` }),
+        make("span", { class: "status-legend-percent", text: `${percent}%` }),
+      ])
+    );
+  });
+
+  if (!total) {
+    setChartNote("No booking requests yet. Requests from the site show here.", "good");
+  } else {
+    setChartNote(`${total} booking request${total === 1 ? "" : "s"} in total.`, "good");
+  }
 };
 
 const STATUS_LABELS = { pending: "New request", approved: "Approved", declined: "Declined" };
@@ -640,6 +707,22 @@ const bookingCard = (booking) => {
     facts.push(make("div", { class: "fact" }, [
       make("span", { class: "fact-label", text: "Approval email" }),
       make("span", { text: `Sent ${new Date(booking.emailedAt).toLocaleString()}` }),
+    ]));
+  }
+  if (booking.reminderResponse === "confirmed") {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Reminder" }),
+      make("span", { text: "Patient confirmed the visit" }),
+    ]));
+  } else if (booking.reminderResponse === "cancelled") {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Reminder" }),
+      make("span", { text: "Patient cancelled from the reminder link" }),
+    ]));
+  } else if (booking.reminderSentAt) {
+    facts.push(make("div", { class: "fact" }, [
+      make("span", { class: "fact-label", text: "Reminder" }),
+      make("span", { text: `Sent ${new Date(booking.reminderSentAt).toLocaleString()}` }),
     ]));
   }
 
@@ -1527,6 +1610,127 @@ const startChatStream = () => {
     });
 };
 
+/* ---------- Visit stats (dashboard) ---------- */
+
+const shortWeekDate = (dateStr) => {
+  const value = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(value.getTime())) return dateStr;
+  return value.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+};
+
+const weekLabel = (start) => {
+  const value = new Date(`${start}T00:00:00Z`);
+  if (Number.isNaN(value.getTime())) return start;
+  const end = new Date(value.getTime() + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return `${shortWeekDate(start)} – ${shortWeekDate(end)}`;
+};
+
+const renderVisitStats = () => {
+  const weeksHost = $("#statsWeeks");
+  const totalsHost = $("#statsTotals");
+  const note = $("#statsNote");
+  if (!weeksHost || !totalsHost || !note) return;
+  weeksHost.textContent = "";
+  totalsHost.textContent = "";
+
+  const setStatsNote = (text, tone) => {
+    note.textContent = text;
+    note.className = "booking-note" + (tone ? " is-" + tone : "");
+  };
+
+  if (state.visitStatsError) {
+    setStatsNote(state.visitStatsError, "bad");
+    return;
+  }
+  if (!state.visitStats) {
+    setStatsNote("Loading stats…", "loading");
+    return;
+  }
+
+  const { weeks, totals } = state.visitStats;
+  [
+    ["Bookings", totals.bookings],
+    ["Forms sent", totals.forms],
+    ["Chats started", totals.chats],
+  ].forEach(([label, value]) => {
+    totalsHost.append(
+      make("div", { class: "stats-total" }, [
+        make("span", { class: "stats-total-value", text: String(value) }),
+        make("span", { class: "stats-total-label", text: `${label} · last 8 weeks` }),
+      ])
+    );
+  });
+
+  const max = Math.max(1, ...weeks.map((week) => Math.max(week.bookings, week.forms, week.chats)));
+  const cell = (value) =>
+    make("td", {}, [
+      make("span", { class: "stats-num", text: String(value) }),
+      make("span", { class: "stats-bar", "aria-hidden": "true" }, [
+        make("span", { style: `width:${Math.round((value / max) * 100)}%` }),
+      ]),
+    ]);
+
+  const table = make("table", { class: "stats-table" }, [
+    make("thead", {}, [
+      make("tr", {}, [
+        make("th", { scope: "col", text: "Week" }),
+        make("th", { scope: "col", text: "Bookings" }),
+        make("th", { scope: "col", text: "Forms sent" }),
+        make("th", { scope: "col", text: "Chats started" }),
+      ]),
+    ]),
+    make(
+      "tbody",
+      {},
+      weeks
+        .slice()
+        .reverse()
+        .map((week, index) =>
+          make("tr", { class: index === 0 ? "is-current" : "" }, [
+            make("th", { scope: "row", text: weekLabel(week.start) + (index === 0 ? " (this week)" : "") }),
+            cell(week.bookings),
+            cell(week.forms),
+            cell(week.chats),
+          ])
+        )
+    ),
+  ]);
+  weeksHost.append(table);
+  setStatsNote(`Stats read from ${state.apiBase || location.origin}.`, "good");
+};
+
+const loadVisitStats = async () => {
+  if (!state.adminKey || !$("#statsWeeks")) return;
+  const firstLoad = !state.visitStats;
+  if (firstLoad) renderVisitStats();
+  try {
+    const response = await fetch(apiUrl("/api/stats"), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (response.status === 401) {
+      state.visitStats = null;
+      state.visitStatsError = "The site refused the admin key. Check the key and the site address.";
+      renderVisitStats();
+      return;
+    }
+    if (!response.ok) throw new Error(`The site returned ${response.status}`);
+    const data = await response.json();
+    state.visitStats = {
+      weeks: Array.isArray(data.weeks) ? data.weeks : [],
+      totals: data.totals || { forms: 0, bookings: 0, chats: 0 },
+    };
+    state.visitStatsError = "";
+    renderVisitStats();
+  } catch (error) {
+    state.visitStats = null;
+    state.visitStatsError = isLocalAddress(state.apiBase)
+      ? `Could not reach the local server (${error.message}). Start it in the project folder with: bun local-server.js`
+      : `Could not reach the site (${error.message}). Check your connection and the site address.`;
+    renderVisitStats();
+  }
+};
+
 /* ---------- Import, export, reset ---------- */
 
 const onExport = () => {
@@ -1566,6 +1770,7 @@ const unlock = () => {
   loadBookings();
   loadMails();
   loadChatThreads();
+  loadVisitStats();
   startChatPolling();
   startChatStream();
 };
@@ -1645,6 +1850,10 @@ const showPanel = (name) => {
     if (state.chatActiveId) openChatThread(state.chatActiveId, true);
   }
   if (name === "mail") loadMails();
+  if (name === "dashboard") {
+    loadVisitStats();
+    if (state.adminKey) loadBookings();
+  }
 };
 
 /* ---------- Boot ---------- */

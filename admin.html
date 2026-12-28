@@ -100,6 +100,29 @@
       </div>
 
       <div class="block">
+        <h3>Booking status</h3>
+        <p class="hint">All booking requests from the site, by their status now.</p>
+        <div class="status-chart">
+          <div class="status-donut" id="bookingDonut" role="img" aria-label="Booking status chart">
+            <div class="status-donut-center">
+              <span class="status-donut-total" id="bookingDonutTotal">—</span>
+              <span class="status-donut-label">requests</span>
+            </div>
+          </div>
+          <div class="status-legend" id="bookingLegend"></div>
+        </div>
+        <p class="booking-note" id="bookingChartNote" role="status">Loading bookings…</p>
+      </div>
+
+      <div class="block">
+        <h3>Visit stats — last 8 weeks</h3>
+        <p class="hint">Bookings per week: approved visits, by appointment date. Forms sent: appointment requests from the site. Chats started: conversations opened in the chat window. Weeks start on Monday, Jordan time.</p>
+        <div class="stats-totals" id="statsTotals"></div>
+        <div class="stats-weeks" id="statsWeeks"></div>
+        <p class="booking-note" id="statsNote" role="status">Loading stats…</p>
+      </div>
+
+      <div class="block">
         <h3>What you control here</h3>
         <ul class="list">
           <li><strong>Bookings</strong> — the requests patients send from the site, the approved list, and the approval email sent when you approve a booking.</li>
@@ -139,7 +162,7 @@
         </div>
       </div>
       <p class="booking-note" id="bookingsNote" role="status">Requests are read from the site address. Change it only if the site moves.</p>
-      <p class="hint booking-hint">When you approve a booking or press <strong>Send approval email</strong>, a pop-up asks for the appointment date and time. The email shows that date and time. The email comes from moemoneykhatib92@gmail.com. The site needs the Gmail app password in the secret <code>SMTP_PASS</code>.</p>
+      <p class="hint booking-hint">When you approve a booking or press <strong>Send approval email</strong>, a pop-up asks for the appointment date and time. The email shows that date and time. The email comes from moemoneykhatib92@gmail.com. The site needs the Gmail app password in the secret <code>SMTP_PASS</code>. One day before the visit, the site sends a reminder email with Confirm and Cancel links.</p>
       <div class="booking-list" id="bookingList"></div>
     </section>
 
