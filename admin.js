@@ -13,6 +13,7 @@ const PANEL_TITLES = {
   chat: "Chat",
   mail: "Mail",
   text: "Text",
+  faq: "FAQ",
   photos: "Social photos",
   images: "Page images",
   settings: "Settings",
@@ -271,9 +272,98 @@ const renderSettings = () => {
   $("#intervalInput").value = (state.data.settings.intervalMs / 1000).toFixed(1);
 };
 
+// FAQ editor: each question has a question and an answer in English and Arabic.
+const renderFaqAdmin = () => {
+  const host = $("#faqAdmin");
+  if (!host) return;
+  host.textContent = "";
+  (state.data.faq || []).forEach((item, index) => {
+    const qEn = make("input", { type: "text", "data-faq": index, "data-part": "q", "data-lang": "en", placeholder: "Question in English" });
+    qEn.value = item.q.en;
+    const qAr = make("input", { type: "text", "data-faq": index, "data-part": "q", "data-lang": "ar", dir: "rtl", placeholder: "السؤال بالعربية" });
+    qAr.value = item.q.ar;
+    const aEn = make("textarea", { rows: 3, "data-faq": index, "data-part": "a", "data-lang": "en", placeholder: "Answer in English" });
+    aEn.value = item.a.en;
+    const aAr = make("textarea", { rows: 3, "data-faq": index, "data-part": "a", "data-lang": "ar", dir: "rtl", placeholder: "الجواب بالعربية" });
+    aAr.value = item.a.ar;
+
+    host.append(
+      make("article", { class: "faq-admin-row" }, [
+        make("div", { class: "faq-admin-head" }, [
+          make("span", { class: "faq-admin-num", text: `Question ${index + 1}` }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-faq": index, "data-faq-act": "up", text: "Up" }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-faq": index, "data-faq-act": "down", text: "Down" }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-faq": index, "data-faq-act": "remove", text: "Remove" }),
+        ]),
+        make("div", { class: "faq-admin-fields" }, [
+          make("label", {}, [document.createTextNode("Question · English"), qEn]),
+          make("label", { dir: "rtl" }, [document.createTextNode("السؤال · العربية"), qAr]),
+          make("label", {}, [document.createTextNode("Answer · English"), aEn]),
+          make("label", { dir: "rtl" }, [document.createTextNode("الجواب · العربية"), aAr]),
+        ]),
+      ])
+    );
+  });
+
+  if (!(state.data.faq || []).length) {
+    host.append(
+      make("div", { class: "empty" }, [
+        make("p", { class: "empty-title", text: "No FAQ questions yet." }),
+        make("p", { class: "empty-note", text: "Press Add question to write the first one." }),
+      ])
+    );
+  }
+};
+
+const onFaqInput = (event) => {
+  const field = event.target;
+  const index = Number(field.getAttribute("data-faq"));
+  const part = field.getAttribute("data-part");
+  const lang = field.getAttribute("data-lang");
+  if (!part || !lang || Number.isNaN(index) || !state.data || !state.data.faq[index]) return;
+  if (!state.data.faq[index][part]) state.data.faq[index][part] = { en: "", ar: "" };
+  state.data.faq[index][part][lang] = field.value;
+  markDirty();
+};
+
+const onFaqAction = (event) => {
+  const button = event.target.closest("button[data-faq-act]");
+  if (!button || !state.data || !Array.isArray(state.data.faq)) return;
+  const index = Number(button.getAttribute("data-faq"));
+  const act = button.getAttribute("data-faq-act");
+  if (Number.isNaN(index)) return;
+  const list = state.data.faq;
+  if (act === "remove") list.splice(index, 1);
+  if (act === "up" && index > 0) {
+    const swap = list[index - 1];
+    list[index - 1] = list[index];
+    list[index] = swap;
+  }
+  if (act === "down" && index < list.length - 1) {
+    const swap = list[index + 1];
+    list[index + 1] = list[index];
+    list[index] = swap;
+  }
+  markDirty();
+  renderFaqAdmin();
+};
+
+const onAddFaq = () => {
+  if (!state.data) return;
+  if (!Array.isArray(state.data.faq)) state.data.faq = [];
+  state.data.faq.push({ q: { en: "", ar: "" }, a: { en: "", ar: "" } });
+  markDirty();
+  renderFaqAdmin();
+  const rows = $$("#faqAdmin .faq-admin-row");
+  const last = rows[rows.length - 1];
+  const first = last && last.querySelector("input");
+  if (first) first.focus();
+};
+
 const renderAll = () => {
   renderStats();
   renderText();
+  renderFaqAdmin();
   renderPhotos();
   renderImages();
   renderSettings();
@@ -290,6 +380,16 @@ const normalise = (raw) => {
     if (!key || seenPhotos.has(key)) return false;
     seenPhotos.add(key);
     return true;
+  });
+  const textOr = (value) => (typeof value === "string" ? value : "");
+  data.faq = (Array.isArray(data.faq) ? data.faq : []).map((item) => {
+    const entry = item && typeof item === "object" ? item : {};
+    const q = entry.q && typeof entry.q === "object" ? entry.q : {};
+    const a = entry.a && typeof entry.a === "object" ? entry.a : {};
+    return {
+      q: { en: textOr(q.en), ar: textOr(q.ar) },
+      a: { en: textOr(a.en), ar: textOr(a.ar) },
+    };
   });
   data.images = data.images && typeof data.images === "object" ? data.images : {};
   data.settings = data.settings || {};
@@ -2008,6 +2108,10 @@ const boot = () => {
   $("#photoGrid").addEventListener("input", onPhotoInput);
   $("#photoGrid").addEventListener("click", onPhotoAction);
   $("#addPhotoForm").addEventListener("submit", onAddPhoto);
+
+  $("#faqAdmin").addEventListener("input", onFaqInput);
+  $("#faqAdmin").addEventListener("click", onFaqAction);
+  $("#addFaq").addEventListener("click", onAddFaq);
 
   $("#imageGrid").addEventListener("input", onImageInput);
   $("#slideshowOn").addEventListener("change", onSettingsInput);

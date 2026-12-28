@@ -248,20 +248,6 @@ const AR = {
   "faq.eyebrow": "الأسئلة الشائعة",
   "faq.title": "أسئلة،<br /><em>لها جواب.</em>",
   "faq.note": "إجابات قصيرة عن أكثر الأسئلة التي نسمعها. لأي شيء آخر، استخدم الدردشة أو واتساب.",
-  "faq.q1": "كيف أحجز موعدًا؟",
-  "faq.a1": "أرسل نموذج الموعد من هذه الصفحة، أو راسلنا على واتساب على ‎+962 77 506 0100‎، أو استخدم زر «تحدّث معنا». نرد خلال يوم عمل واحد.",
-  "faq.q2": "ما هي ساعات عمل العيادة؟",
-  "faq.a2": "من السبت إلى الخميس، من 10:00 صباحًا حتى 7:00 مساءً. الجمعة مغلق.",
-  "faq.q3": "أين تقع العيادة؟",
-  "faq.a3": "مجمع الحجر الأسود، 101، عمّان، الأردن. استخدم رابط «افتح في الخرائط» في قسم تواصل معنا للاتجاهات.",
-  "faq.q4": "كم تستغرق الاستشارة الأولى؟",
-  "faq.a4": "نحو 45 دقيقة مع الطبيب. تُحتسب قيمة الاستشارة من قيمة أي علاج تحجزه خلال 30 يومًا.",
-  "faq.q5": "من يقوم بالاستشارات والعلاجات؟",
-  "faq.a5": "د. معاذ الخطيب، طبيب مرخّص في طب التجميل والجلدية. ينفّذ بنفسه كل استشارة وكل علاج.",
-  "faq.q6": "هل يمكنني طرح سؤال في الدردشة؟",
-  "faq.a6": "نعم. اضغط «تحدّث معنا» في أسفل الصفحة. خلال ساعات العمل نرد عادة خلال دقائق. خارج ساعات العمل، ترسل لك الدردشة ساعات العمل.",
-  "faq.q7": "هل تعطي كل العلاجات النتيجة نفسها؟",
-  "faq.a7": "لا. تختلف النتائج من شخص لآخر. كل علاج يحتاج استشارة أولًا للتأكد من ملاءمته لك.",
 
   "footer.address": "عيادة تجميل وعناية بالبشرة<br />مجمع الحجر الأسود، 101<br />عمّان، الأردن",
   "footer.legal": "عيادة مرخّصة · د. معاذ الخطيب",
@@ -318,6 +304,96 @@ const cmsText = (key, fallback) => {
   if (!entry) return fallback;
   const value = lang === "ar" ? entry.ar || entry.en : entry.en;
   return value || fallback;
+};
+
+// FAQ questions: the admin panel edits the list in content.json. This default
+// list shows when content.json has no FAQ list yet.
+const DEFAULT_FAQ = [
+  {
+    q: { en: "How do I book an appointment?", ar: "كيف أحجز موعدًا؟" },
+    a: {
+      en: "Send the appointment form on this page, message us on WhatsApp on +962 77 506 0100, or use the Chat with us button. We reply within one working day.",
+      ar: "أرسل نموذج الموعد من هذه الصفحة، أو راسلنا على واتساب على ‎+962 77 506 0100‎، أو استخدم زر «تحدّث معنا». نرد خلال يوم عمل واحد.",
+    },
+  },
+  {
+    q: { en: "What are the clinic working hours?", ar: "ما هي ساعات عمل العيادة؟" },
+    a: {
+      en: "Saturday to Thursday, 10:00 AM to 7:00 PM. Friday is closed.",
+      ar: "من السبت إلى الخميس، من 10:00 صباحًا حتى 7:00 مساءً. الجمعة مغلق.",
+    },
+  },
+  {
+    q: { en: "Where is the clinic?", ar: "أين تقع العيادة؟" },
+    a: {
+      en: "Black Stone Complex, 101, Amman, Jordan. Use the Open in maps link in the Contact section for directions.",
+      ar: "مجمع الحجر الأسود، 101، عمّان، الأردن. استخدم رابط «افتح في الخرائط» في قسم تواصل معنا للاتجاهات.",
+    },
+  },
+  {
+    q: { en: "How long is the first consultation?", ar: "كم تستغرق الاستشارة الأولى؟" },
+    a: {
+      en: "About 45 minutes with the doctor. The consultation fee is counted from the price of any treatment you book within 30 days.",
+      ar: "نحو 45 دقيقة مع الطبيب. تُحتسب قيمة الاستشارة من قيمة أي علاج تحجزه خلال 30 يومًا.",
+    },
+  },
+  {
+    q: { en: "Who does the consultations and treatments?", ar: "من يقوم بالاستشارات والعلاجات؟" },
+    a: {
+      en: "Dr. Moath Alkhatib, licensed doctor in aesthetic medicine and dermatology. He does every consultation and every treatment himself.",
+      ar: "د. معاذ الخطيب، طبيب مرخّص في طب التجميل والجلدية. ينفّذ بنفسه كل استشارة وكل علاج.",
+    },
+  },
+  {
+    q: { en: "Can I ask a question in the chat?", ar: "هل يمكنني طرح سؤال في الدردشة؟" },
+    a: {
+      en: "Yes. Press Chat with us at the bottom of the page. During working hours we usually answer within minutes. Outside working hours, the chat sends the working hours.",
+      ar: "نعم. اضغط «تحدّث معنا» في أسفل الصفحة. خلال ساعات العمل نرد عادة خلال دقائق. خارج ساعات العمل، ترسل لك الدردشة ساعات العمل.",
+    },
+  },
+  {
+    q: { en: "Do all treatments give the same result?", ar: "هل تعطي كل العلاجات النتيجة نفسها؟" },
+    a: {
+      en: "No. Results differ from person to person. Every treatment needs a consultation first to check that it suits you.",
+      ar: "لا. تختلف النتائج من شخص لآخر. كل علاج يحتاج استشارة أولًا للتأكد من ملاءمته لك.",
+    },
+  },
+];
+
+// The FAQ list is built from content.json, so the admin panel can add, edit,
+// reorder and remove questions. The text is written as plain text, not HTML.
+const renderFaq = () => {
+  const host = document.getElementById("faqList");
+  if (!host) return;
+  const openNow = new Set(
+    Array.from(host.querySelectorAll("details"))
+      .map((el, index) => (el.open ? index : -1))
+      .filter((index) => index >= 0)
+  );
+  const source = CONTENT && Array.isArray(CONTENT.faq) ? CONTENT.faq : DEFAULT_FAQ;
+  const pick = (entry) => {
+    if (!entry || typeof entry !== "object") return "";
+    const value = lang === "ar" ? entry.ar || entry.en : entry.en || entry.ar;
+    return typeof value === "string" ? value.trim() : "";
+  };
+  host.textContent = "";
+  source.forEach((item, index) => {
+    const question = pick(item && item.q);
+    const answer = pick(item && item.a);
+    if (!question) return;
+    const details = document.createElement("details");
+    details.className = "faq-item";
+    if (openNow.has(index)) details.open = true;
+    const summary = document.createElement("summary");
+    summary.textContent = question;
+    details.append(summary);
+    if (answer) {
+      const text = document.createElement("p");
+      text.textContent = answer;
+      details.append(text);
+    }
+    host.append(details);
+  });
 };
 
 const WA_NUMBER = "962775060100";
@@ -384,6 +460,7 @@ const applyLang = (next, persist = true) => {
   });
 
   applyWaText();
+  renderFaq();
 
   const root = document.documentElement;
   root.setAttribute("lang", lang);

@@ -1134,6 +1134,7 @@ p:last-child { margin-bottom: 0; }
   background: #fffdf9;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
+  transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
 }
 .faq-item summary {
   list-style: none;
@@ -1169,6 +1170,54 @@ p:last-child { margin-bottom: 0; }
   line-height: 1.75;
   color: var(--ink-soft);
   max-width: 68ch;
+}
+
+/* Desktop: two columns of numbered question cards in the website style. */
+@media (min-width: 901px) {
+  .faq-list {
+    max-width: 980px;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+    counter-reset: faq;
+  }
+  .faq-item { counter-increment: faq; }
+  .faq-item:hover { border-color: rgba(168, 132, 92, 0.5); }
+  .faq-item[open] {
+    border-color: rgba(168, 132, 92, 0.65);
+    background: #fffefb;
+  }
+  .faq-item summary {
+    align-items: flex-start;
+    gap: 16px;
+    padding: 22px 26px;
+    font-family: var(--serif);
+    font-size: 1.32rem;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: 0;
+  }
+  .faq-item summary::before {
+    content: counter(faq, decimal-leading-zero);
+    flex: none;
+    padding-top: 7px;
+    font-family: var(--sans);
+    font-size: 0.64rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    color: var(--gold);
+  }
+  .faq-item summary::after {
+    padding-top: 4px;
+    font-family: var(--sans);
+    font-size: 1.2rem;
+  }
+  .faq-item p {
+    margin: 0 26px;
+    padding: 16px 0 22px;
+    border-top: 1px solid var(--line);
+    max-width: none;
+  }
 }
 
 /* ---------- Certification ---------- */

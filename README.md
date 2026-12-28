@@ -9,7 +9,7 @@ The site has English and Arabic text, an appointment request form, a live chat b
 ## Features
 
 - **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, contact, FAQ, and certification sections.
-- **FAQ** — seven common questions with short answers, right below the Contact section. Each question opens and closes when clicked. The text is in English and Arabic and can be edited in the Text panel.
+- **FAQ** — common questions with short answers, right below the Contact section. Each question opens and closes when clicked. The text is in English and Arabic. The **FAQ** tab in the admin panel lets you add, edit, reorder or remove questions. The site builds the FAQ list from `content.json`, so empty questions do not show.
 - **English and Arabic** — a language button switches all text between English and Arabic.
 - **Appointment form** — sends the request to the live booking service. The clinic sees it in the admin panel.
 - **Visit reminder** — one day before an approved visit, the site sends a reminder email in English and Arabic from the same Gmail sender. The email has a Confirm link and a Cancel link. Confirm marks the visit as confirmed in the admin panel. Cancel declines the booking. When the admin changes the appointment date or time, the reminder is sent again for the new date.
@@ -22,6 +22,7 @@ The site has English and Arabic text, an appointment request form, a live chat b
   - Page images: the hero, treatment, clinic, and doctor photos.
   - Settings: slideshow on or off, and seconds between changes.
   - Bookings: new requests from the form. You can approve, decline, or delete each one.
+  - FAQ: the questions and answers in the FAQ section. Add a question, edit it in English and Arabic, move it up or down, or remove it. Press Save and deploy to publish.
   - Chat: conversations from the site, with an unread badge on the Chat tab. You can delete a conversation from the chat view.
   - Bookings: each approved booking shows the reminder state — sent, patient confirmed, or patient cancelled from the reminder link.
 - **Local server** (`local-server.js`) — runs the whole site and the booking service on your computer for testing.

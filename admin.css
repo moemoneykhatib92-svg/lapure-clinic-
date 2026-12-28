@@ -462,6 +462,49 @@ textarea { min-height: 62px; }
 textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outline-offset: 1px; }
 .field-pair label[dir="rtl"] textarea, textarea[dir="rtl"] { text-align: right; font-size: 0.9rem; }
 
+/* ---------- FAQ editor ---------- */
+
+.faq-admin { display: grid; gap: 14px; margin-bottom: 18px; }
+.faq-admin-row {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 12px;
+}
+.faq-admin-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.faq-admin-num {
+  font-family: var(--sans);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  margin-right: 4px;
+}
+.faq-admin-head .btn { padding: 5px 12px; font-size: 0.64rem; }
+.faq-admin-head .btn[data-faq-act="remove"] { margin-left: auto; }
+.faq-admin-head .btn[data-faq-act="remove"]:hover { border-color: #a14634; color: #a14634; }
+.faq-admin-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.faq-admin-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.faq-admin-fields label[dir="rtl"] input,
+.faq-admin-fields label[dir="rtl"] textarea { direction: rtl; text-align: right; font-size: 0.9rem; }
+.faq-admin-add { margin: 0; }
+@media (max-width: 700px) {
+  .faq-admin-fields { grid-template-columns: 1fr; }
+}
+
 /* ---------- Photos ---------- */
 
 .photo-grid {
