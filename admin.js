@@ -1307,11 +1307,80 @@ const renderChatBadge = () => {
   badge.hidden = total === 0;
 };
 
+// Doughnut chart on the Dashboard: chats that need a reply and chats answered.
+const renderChatChart = () => {
+  const donut = $("#chatDonut");
+  const legend = $("#chatLegend");
+  const note = $("#chatChartNote");
+  const totalEl = $("#chatDonutTotal");
+  if (!donut || !legend || !note || !totalEl) return;
+  legend.textContent = "";
+
+  const setChartNote = (text, tone) => {
+    note.textContent = text;
+    note.className = "booking-note" + (tone ? " is-" + tone : "");
+  };
+
+  if (state.chatThreadsError) {
+    donut.style.background = "rgba(29, 42, 35, 0.08)";
+    totalEl.textContent = "—";
+    setChartNote(state.chatThreadsError, "bad");
+    return;
+  }
+
+  let waiting = 0;
+  let answered = 0;
+  state.chatThreads.forEach((thread) => {
+    if (Number(thread.unread) > 0) waiting += 1;
+    else answered += 1;
+  });
+  const parts = [
+    { label: "Needs reply", count: waiting, color: "#a8845c" },
+    { label: "Answered", count: answered, color: "#4d6b4f" },
+  ];
+  const total = waiting + answered;
+  totalEl.textContent = String(total);
+
+  if (!total) {
+    donut.style.background = "rgba(29, 42, 35, 0.08)";
+  } else {
+    const stops = [];
+    let run = 0;
+    parts.forEach((part) => {
+      if (!part.count) return;
+      const start = (run / total) * 360;
+      run += part.count;
+      const end = (run / total) * 360;
+      stops.push(`${part.color} ${start.toFixed(2)}deg ${end.toFixed(2)}deg`);
+    });
+    donut.style.background = `conic-gradient(${stops.join(", ")})`;
+  }
+
+  parts.forEach((part) => {
+    const percent = total ? Math.round((part.count / total) * 100) : 0;
+    legend.append(
+      make("div", { class: "status-legend-row" }, [
+        make("span", { class: "status-dot", style: `background:${part.color}` }),
+        make("span", { class: "status-legend-name", text: part.label }),
+        make("span", { class: "status-legend-count", text: `${part.count}` }),
+        make("span", { class: "status-legend-percent", text: `${percent}%` }),
+      ])
+    );
+  });
+
+  if (!total) {
+    setChartNote("No conversations yet. Messages from the site show here.", "good");
+  } else {
+    setChartNote(`${total} conversation${total === 1 ? "" : "s"} in total.`, "good");
+  }
+};
+
 const renderChatThreads = () => {
   const list = $("#chatThreadList");
   if (!list) return;
   list.textContent = "";
   renderChatBadge();
+  renderChatChart();
 
   if (state.chatThreadsError) {
     list.append(make("p", { class: "chat-thread-empty", text: state.chatThreadsError }));

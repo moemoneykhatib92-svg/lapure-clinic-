@@ -115,6 +115,21 @@
       </div>
 
       <div class="block">
+        <h3>Chat status</h3>
+        <p class="hint">All conversations from the site, by their status now.</p>
+        <div class="status-chart">
+          <div class="status-donut" id="chatDonut" role="img" aria-label="Chat status chart">
+            <div class="status-donut-center">
+              <span class="status-donut-total" id="chatDonutTotal">—</span>
+              <span class="status-donut-label">chats</span>
+            </div>
+          </div>
+          <div class="status-legend" id="chatLegend"></div>
+        </div>
+        <p class="booking-note" id="chatChartNote" role="status">Loading conversations…</p>
+      </div>
+
+      <div class="block">
         <h3>Visit stats — last 8 weeks</h3>
         <p class="hint">Bookings per week: approved visits, by appointment date. Forms sent: appointment requests from the site. Chats started: conversations opened in the chat window. Weeks start on Monday, Jordan time.</p>
         <div class="stats-totals" id="statsTotals"></div>
