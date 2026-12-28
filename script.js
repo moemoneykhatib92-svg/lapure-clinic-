@@ -989,10 +989,12 @@ const stopChatPolling = () => {
   }
 };
 
+// Check for clinic replies while the page is visible, even when the chat
+// window is closed, so the notification sound plays when a reply arrives.
 const startChatPolling = () => {
   stopChatPolling();
   chatTimer = setInterval(() => {
-    if (!chatOpen || document.hidden) return;
+    if (document.hidden) return;
     loadChatMessages(true);
   }, CHAT_POLL_MS);
 };
@@ -1018,7 +1020,6 @@ const closeChat = () => {
   chatWidget.classList.remove("is-open");
   chatPanel.hidden = true;
   chatLauncher.setAttribute("aria-expanded", "false");
-  stopChatPolling();
   chatLauncher.focus();
 };
 
@@ -1086,8 +1087,9 @@ if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
     if (event.key === "Escape" && chatOpen) closeChat();
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && chatOpen) loadChatMessages(true);
+    if (!document.hidden) loadChatMessages(true);
   });
+  startChatPolling();
   langToggle.addEventListener("click", () => {
     renderChat();
     chatSetError("");
