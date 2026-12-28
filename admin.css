@@ -237,7 +237,37 @@ a { color: inherit; }
 .block h3 { font-size: 1.35rem; margin-bottom: 12px; }
 .block > .hint:last-child { margin-bottom: 0; }
 
-/* ---------- Booking status chart ---------- */
+/* ---------- Booking and chat status charts ---------- */
+
+.chart-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin-top: 6px;
+}
+.chart-panel { min-width: 0; padding: 0 26px; }
+.chart-panel:first-child { padding-left: 0; }
+.chart-panel:last-child { padding-right: 0; }
+.chart-panel + .chart-panel { border-left: 1px solid var(--line); }
+.chart-panel h4 {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0 0 4px;
+}
+.chart-panel .status-chart { gap: 20px; }
+.chart-panel .status-donut { width: 132px; height: 132px; }
+.chart-panel .status-donut-center { inset: 22px; }
+.chart-panel .status-donut-total { font-size: 1.7rem; }
+.chart-panel .status-legend { min-width: 170px; flex-basis: 170px; }
+@media (max-width: 900px) {
+  .chart-row { grid-template-columns: 1fr; }
+  .chart-panel { padding: 0; }
+  .chart-panel + .chart-panel { border-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+}
 
 .status-chart {
   display: flex;

@@ -100,33 +100,37 @@
       </div>
 
       <div class="block">
-        <h3>Booking status</h3>
-        <p class="hint">All booking requests from the site, by their status now.</p>
-        <div class="status-chart">
-          <div class="status-donut" id="bookingDonut" role="img" aria-label="Booking status chart">
-            <div class="status-donut-center">
-              <span class="status-donut-total" id="bookingDonutTotal">—</span>
-              <span class="status-donut-label">requests</span>
+        <h3>Booking and chat status</h3>
+        <div class="chart-row">
+          <div class="chart-panel">
+            <h4>Booking status</h4>
+            <p class="hint">All booking requests from the site, by their status now.</p>
+            <div class="status-chart">
+              <div class="status-donut" id="bookingDonut" role="img" aria-label="Booking status chart">
+                <div class="status-donut-center">
+                  <span class="status-donut-total" id="bookingDonutTotal">—</span>
+                  <span class="status-donut-label">requests</span>
+                </div>
+              </div>
+              <div class="status-legend" id="bookingLegend"></div>
             </div>
+            <p class="booking-note" id="bookingChartNote" role="status">Loading bookings…</p>
           </div>
-          <div class="status-legend" id="bookingLegend"></div>
-        </div>
-        <p class="booking-note" id="bookingChartNote" role="status">Loading bookings…</p>
-      </div>
-
-      <div class="block">
-        <h3>Chat status</h3>
-        <p class="hint">All conversations from the site, by their status now.</p>
-        <div class="status-chart">
-          <div class="status-donut" id="chatDonut" role="img" aria-label="Chat status chart">
-            <div class="status-donut-center">
-              <span class="status-donut-total" id="chatDonutTotal">—</span>
-              <span class="status-donut-label">chats</span>
+          <div class="chart-panel">
+            <h4>Chat status</h4>
+            <p class="hint">All conversations from the site, by their status now.</p>
+            <div class="status-chart">
+              <div class="status-donut" id="chatDonut" role="img" aria-label="Chat status chart">
+                <div class="status-donut-center">
+                  <span class="status-donut-total" id="chatDonutTotal">—</span>
+                  <span class="status-donut-label">chats</span>
+                </div>
+              </div>
+              <div class="status-legend" id="chatLegend"></div>
             </div>
+            <p class="booking-note" id="chatChartNote" role="status">Loading conversations…</p>
           </div>
-          <div class="status-legend" id="chatLegend"></div>
         </div>
-        <p class="booking-note" id="chatChartNote" role="status">Loading conversations…</p>
       </div>
 
       <div class="block">
