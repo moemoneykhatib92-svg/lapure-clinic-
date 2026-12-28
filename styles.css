@@ -406,6 +406,7 @@ p:last-child { margin-bottom: 0; }
   margin-bottom: 56px;
 }
 .section-head .eyebrow { grid-column: 1 / -1; margin-bottom: 4px; }
+.treatments .section-head .eyebrow { font-size: 1.15rem; }
 .section-head .display { grid-column: 1; }
 .section-note {
   grid-column: 2;
