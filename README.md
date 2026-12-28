@@ -8,7 +8,8 @@ The site has English and Arabic text, an appointment request form, a live chat b
 
 ## Features
 
-- **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, and contact sections.
+- **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, contact, FAQ, and certification sections.
+- **FAQ** — seven common questions with short answers, right below the Contact section. Each question opens and closes when clicked. The text is in English and Arabic and can be edited in the Text panel.
 - **English and Arabic** — a language button switches all text between English and Arabic.
 - **Appointment form** — sends the request to the live booking service. The clinic sees it in the admin panel.
 - **Visit reminder** — one day before an approved visit, the site sends a reminder email in English and Arabic from the same Gmail sender. The email has a Confirm link and a Cancel link. Confirm marks the visit as confirmed in the admin panel. Cancel declines the booking. When the admin changes the appointment date or time, the reminder is sent again for the new date.

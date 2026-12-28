@@ -33,6 +33,7 @@ const GROUP_LABELS = {
   team: "Clinicians",
   reviews: "Google reviews",
   contact: "Contact",
+  faq: "FAQ",
   footer: "Footer",
 };
 

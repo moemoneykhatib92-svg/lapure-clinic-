@@ -259,8 +259,8 @@
       "ar": "ساعات العمل"
     },
     "book.hours.text": {
-      "en": "Saturday–Thursday &nbsp;10:00–19:00<br />Friday &nbsp;Closed",
-      "ar": "السبت–الخميس &nbsp;10:00–19:00<br />الجمعة &nbsp;مغلق"
+      "en": "Saturday–Thursday &nbsp;10:00 AM–7:00 PM<br />Friday &nbsp;Closed",
+      "ar": "السبت–الخميس &nbsp;10:00 صباحًا–7:00 مساءً<br />الجمعة &nbsp;مغلق"
     },
     "book.contact": {
       "en": "Contact",
@@ -697,6 +697,74 @@
     "contact.fbMeta": {
       "en": "LaPure clinic · 6K followers",
       "ar": "LaPure clinic · 6 آلاف متابع"
+    },
+    "faq.eyebrow": {
+      "en": "FAQ",
+      "ar": "الأسئلة الشائعة"
+    },
+    "faq.title": {
+      "en": "Questions,<br /><em>answered.</em>",
+      "ar": "أسئلة،<br /><em>لها جواب.</em>"
+    },
+    "faq.note": {
+      "en": "Short answers to the questions we hear most. For anything else, use the chat or WhatsApp.",
+      "ar": "إجابات قصيرة عن أكثر الأسئلة التي نسمعها. لأي شيء آخر، استخدم الدردشة أو واتساب."
+    },
+    "faq.q1": {
+      "en": "How do I book an appointment?",
+      "ar": "كيف أحجز موعدًا؟"
+    },
+    "faq.a1": {
+      "en": "Send the appointment form on this page, message us on WhatsApp on +962 77 506 0100, or use the Chat with us button. We reply within one working day.",
+      "ar": "أرسل نموذج الموعد من هذه الصفحة، أو راسلنا على واتساب على ‎+962 77 506 0100‎، أو استخدم زر «تحدّث معنا». نرد خلال يوم عمل واحد."
+    },
+    "faq.q2": {
+      "en": "What are the clinic working hours?",
+      "ar": "ما هي ساعات عمل العيادة؟"
+    },
+    "faq.a2": {
+      "en": "Saturday to Thursday, 10:00 AM to 7:00 PM. Friday is closed.",
+      "ar": "من السبت إلى الخميس، من 10:00 صباحًا حتى 7:00 مساءً. الجمعة مغلق."
+    },
+    "faq.q3": {
+      "en": "Where is the clinic?",
+      "ar": "أين تقع العيادة؟"
+    },
+    "faq.a3": {
+      "en": "Black Stone Complex, 101, Amman, Jordan. Use the Open in maps link in the Contact section for directions.",
+      "ar": "مجمع الحجر الأسود، 101، عمّان، الأردن. استخدم رابط «افتح في الخرائط» في قسم تواصل معنا للاتجاهات."
+    },
+    "faq.q4": {
+      "en": "How long is the first consultation?",
+      "ar": "كم تستغرق الاستشارة الأولى؟"
+    },
+    "faq.a4": {
+      "en": "About 45 minutes with the doctor. The consultation fee is counted from the price of any treatment you book within 30 days.",
+      "ar": "نحو 45 دقيقة مع الطبيب. تُحتسب قيمة الاستشارة من قيمة أي علاج تحجزه خلال 30 يومًا."
+    },
+    "faq.q5": {
+      "en": "Who does the consultations and treatments?",
+      "ar": "من يقوم بالاستشارات والعلاجات؟"
+    },
+    "faq.a5": {
+      "en": "Dr. Moath Alkhatib, licensed doctor in aesthetic medicine and dermatology. He does every consultation and every treatment himself.",
+      "ar": "د. معاذ الخطيب، طبيب مرخّص في طب التجميل والجلدية. ينفّذ بنفسه كل استشارة وكل علاج."
+    },
+    "faq.q6": {
+      "en": "Can I ask a question in the chat?",
+      "ar": "هل يمكنني طرح سؤال في الدردشة؟"
+    },
+    "faq.a6": {
+      "en": "Yes. Press Chat with us at the bottom of the page. During working hours we usually answer within minutes. Outside working hours, the chat sends the working hours.",
+      "ar": "نعم. اضغط «تحدّث معنا» في أسفل الصفحة. خلال ساعات العمل نرد عادة خلال دقائق. خارج ساعات العمل، ترسل لك الدردشة ساعات العمل."
+    },
+    "faq.q7": {
+      "en": "Do all treatments give the same result?",
+      "ar": "هل تعطي كل العلاجات النتيجة نفسها؟"
+    },
+    "faq.a7": {
+      "en": "No. Results differ from person to person. Every treatment needs a consultation first to check that it suits you.",
+      "ar": "لا. تختلف النتائج من شخص لآخر. كل علاج يحتاج استشارة أولًا للتأكد من ملاءمته لك."
     },
     "footer.address": {
       "en": "Aesthetic &amp; skin clinic<br />Black Stone Complex, 101<br />Amman, Jordan",
