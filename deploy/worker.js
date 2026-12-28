@@ -16,7 +16,7 @@ const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, not
 // the Meta Graph API and keeps the newest photos in D1.
 // Secrets: SOCIAL_TOKEN (Page access token), FB_PAGE_ID, IG_USER_ID.
 const GRAPH_API = "https://graph.facebook.com/v27.0";
-const SOCIAL_CHECK_MS = 15 * 60 * 1000;
+const SOCIAL_CHECK_MS = 5 * 60 * 60 * 1000;
 const SOCIAL_KEEP_PER_PLATFORM = 30;
 const SOCIAL_SEND_PER_PLATFORM = 6;
 const SOCIAL_IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "fbsbx.com"];
@@ -656,7 +656,7 @@ const writeSocialMeta = async (env, value) => {
     .run();
 };
 
-// Checks the clinic pages for new photos. It runs at most once per 15 minutes
+// Checks the clinic pages for new photos. It runs at most once per 5 hours
 // unless an admin asks for a check now. It keeps old rows when a check fails.
 const refreshSocial = async (env, force = false) => {
   if (!socialConfigured(env)) return { configured: false, refreshed: false, counts: {}, errors: [] };
