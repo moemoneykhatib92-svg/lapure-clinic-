@@ -594,6 +594,95 @@ const handleApi = async (request, pathname) => {
     return json({ ok: true, messages: chatMessagesFor(chat, threadId) }, 200);
   }
 
+  if (pathname === "/api/chat/delete" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400);
+    const threadId = String(body.threadId || "").trim();
+    if (!CHAT_ID_RE.test(threadId)) return json({ error: "Bad request" }, 400);
+    const chat = await readChat();
+    const exists = chat.threads.some((item) => item.id === threadId);
+    if (!exists) return json({ error: "Conversation not found." }, 404);
+    chat.threads = chat.threads.filter((item) => item.id !== threadId);
+    chat.messages = chat.messages.filter((message) => message.threadId !== threadId);
+    await writeChat(chat);
+    return json({ ok: true }, 200);
+  }
+
+  if (pathname === "/api/chat/events" && request.method === "GET") {
+    const encoder = new TextEncoder();
+    const signalChat = async () => {
+      const chat = await readChat();
+      const threads = chat.threads
+        .map((thread) => {
+          const messages = chat.messages
+            .filter((message) => message.threadId === thread.id)
+            .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+          const last = messages[messages.length - 1];
+          const unread = messages.filter(
+            (message) => message.sender === "visitor" && (!thread.adminReadAt || message.createdAt > thread.adminReadAt)
+          ).length;
+          return {
+            id: thread.id,
+            name: thread.name || "",
+            createdAt: thread.createdAt,
+            lastAt: thread.lastAt,
+            lastSender: thread.lastSender === "clinic" ? "clinic" : "visitor",
+            lastText: last ? last.text : "",
+            unread,
+          };
+        })
+        .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt)))
+        .slice(0, 100);
+      return JSON.stringify({ threads });
+    };
+    const stream = new ReadableStream({
+      async start(controller) {
+        let closed = false;
+        let timer = null;
+        const close = () => {
+          if (closed) return;
+          closed = true;
+          if (timer) clearTimeout(timer);
+          try {
+            controller.close();
+          } catch (error) {
+            /* already closed */
+          }
+        };
+        const send = (text) => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(text));
+          } catch (error) {
+            closed = true;
+          }
+        };
+        request.signal.addEventListener("abort", close);
+        const endAt = Date.now() + 20000;
+        let last = await signalChat();
+        send(`data: ${last}\n\n`);
+        const tick = async () => {
+          if (closed) return;
+          if (Date.now() > endAt) return close();
+          try {
+            const next = await signalChat();
+            if (next !== last) {
+              last = next;
+              send(`data: ${next}\n\n`);
+            }
+          } catch (error) {
+            /* file busy or missing; try again */
+          }
+          if (!closed) timer = setTimeout(tick, 900);
+        };
+        timer = setTimeout(tick, 900);
+      },
+    });
+    return new Response(stream, {
+      headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform" },
+    });
+  }
+
   return json({ error: "Not found" }, 404);
 };
 

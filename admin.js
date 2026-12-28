@@ -1205,6 +1205,8 @@ const renderChatMessages = () => {
   const form = $("#chatReplyForm");
   if (!box || !form) return;
   box.textContent = "";
+  const deleteButton = $("#deleteChat");
+  if (deleteButton) deleteButton.hidden = !state.chatActiveId;
 
   const thread = state.chatThreads.find((row) => row.id === state.chatActiveId);
   if (!state.chatActiveId) {
@@ -1265,7 +1267,7 @@ const loadChatThreads = async (silent) => {
     state.chatThreadsError = "";
     renderChatThreads();
     const count = state.chatThreads.length;
-    setChatNote(`${count} conversation${count === 1 ? "" : "s"}. New messages show here within a few seconds.`, "good");
+    setChatNote(`${count} conversation${count === 1 ? "" : "s"}. New messages show here at once.`, "good");
   } catch (error) {
     state.chatThreadsError = isLocalAddress(state.apiBase)
       ? `Could not reach the local server (${error.message}). Start it in the project folder with: bun local-server.js`
@@ -1343,16 +1345,122 @@ const sendChatReply = async (event) => {
   }
 };
 
+const deleteChatThread = async () => {
+  const threadId = state.chatActiveId;
+  if (!threadId || !state.adminKey) return;
+  const row = state.chatThreads.find((item) => item.id === threadId);
+  const label = row && row.name ? row.name : "this conversation";
+  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+  const button = $("#deleteChat");
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch(chatUrl("/api/chat/delete"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+      body: JSON.stringify({ threadId }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `The site returned ${response.status}`);
+    state.chatThreads = state.chatThreads.filter((item) => item.id !== threadId);
+    state.chatActiveId = "";
+    state.chatMessages = [];
+    renderChatThreads();
+    renderChatMessages();
+    setChatNote("Conversation deleted.", "good");
+  } catch (error) {
+    setChatNote(`Could not delete the conversation (${error.message}).`, "bad");
+  } finally {
+    if (button) button.disabled = false;
+  }
+};
+
 let chatTimer = null;
 
+const refreshChatNow = () => {
+  if (document.hidden || !state.adminKey) return;
+  loadChatThreads(true);
+  const panel = $('.panel[data-panel="chat"]');
+  if (panel && panel.classList.contains("is-active") && state.chatActiveId) openChatThread(state.chatActiveId, true);
+};
+
+// Show a list that came in on the live stream right away.
+const applyChatList = (data) => {
+  if (!data || !Array.isArray(data.threads)) return;
+  const next = data.threads;
+  const changed =
+    next.length !== state.chatThreads.length ||
+    next.some((thread, index) => {
+      const row = state.chatThreads[index];
+      return (
+        !row ||
+        row.id !== thread.id ||
+        row.lastAt !== thread.lastAt ||
+        row.lastText !== thread.lastText ||
+        row.lastSender !== thread.lastSender ||
+        row.unread !== thread.unread ||
+        row.name !== thread.name
+      );
+    });
+  if (!changed) return;
+  state.chatThreads = next;
+  state.chatThreadsError = "";
+  renderChatThreads();
+  const count = state.chatThreads.length;
+  setChatNote(`${count} conversation${count === 1 ? "" : "s"}. New messages show here at once.`, "good");
+  const panel = $('.panel[data-panel="chat"]');
+  if (panel && panel.classList.contains("is-active") && state.chatActiveId) openChatThread(state.chatActiveId, true);
+};
+
+// Slow backup check in case the live stream drops.
 const startChatPolling = () => {
   if (chatTimer) return;
-  chatTimer = setInterval(() => {
-    if (document.hidden || !state.adminKey) return;
-    loadChatThreads(true);
-    const panel = $('.panel[data-panel="chat"]');
-    if (panel && panel.classList.contains("is-active") && state.chatActiveId) openChatThread(state.chatActiveId, true);
-  }, 4000);
+  chatTimer = setInterval(refreshChatNow, 15000);
+};
+
+let chatStream = null;
+
+// Keep a live connection open so new messages show at once.
+const startChatStream = () => {
+  if (chatStream || !state.adminKey) return;
+  const controller = new AbortController();
+  chatStream = controller;
+  fetch(chatUrl("/api/chat/events"), {
+    headers: { "x-admin-key": state.adminKey },
+    cache: "no-store",
+    signal: controller.signal,
+  })
+    .then(async (response) => {
+      if (!response.ok || !response.body) throw new Error(`The site returned ${response.status}`);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut = buffer.indexOf("\n\n");
+        while (cut >= 0) {
+          const chunk = buffer.slice(0, cut);
+          buffer = buffer.slice(cut + 2);
+          const dataLine = chunk.split("\n").find((line) => line.indexOf("data:") === 0);
+          if (dataLine) {
+            try {
+              applyChatList(JSON.parse(dataLine.slice(5).trim()));
+            } catch (error) {
+              refreshChatNow();
+            }
+          }
+          cut = buffer.indexOf("\n\n");
+        }
+      }
+    })
+    .catch(() => {
+      /* offline or closed; the timer below reconnects */
+    })
+    .finally(() => {
+      if (chatStream === controller) chatStream = null;
+      if (state.adminKey) window.setTimeout(startChatStream, 250);
+    });
 };
 
 /* ---------- Import, export, reset ---------- */
@@ -1395,6 +1503,7 @@ const unlock = () => {
   loadMails();
   loadChatThreads();
   startChatPolling();
+  startChatStream();
 };
 
 const onUnlock = async (event) => {
@@ -1510,6 +1619,13 @@ const boot = () => {
     if (button) openChatThread(button.getAttribute("data-thread"));
   });
   $("#chatReplyForm").addEventListener("submit", sendChatReply);
+  $("#deleteChat").addEventListener("click", deleteChatThread);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refreshChatNow();
+      startChatStream();
+    }
+  });
   $("#chatReplyInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();

@@ -12,14 +12,14 @@ The site has English and Arabic text, an appointment request form, a live chat b
 - **English and Arabic** — a language button switches all text between English and Arabic.
 - **Appointment form** — sends the request to the live booking service. The clinic sees it in the admin panel.
 - **Social slideshow** — four photos from a pool of Instagram and Facebook photos. One photo changes every 60 seconds, and the link goes to the page that matches the photo. The page asks the booking service for the newest clinic photos when it opens and every 5 minutes after that. New photos replace the pool and go into rotation.
-- **Live chat** — a "Chat with us" button at the bottom of the page opens a chat window. The visitor writes a message, and the clinic answers from the **Chat** panel in the admin panel. The chat window checks for new replies every 3 seconds while it is open. The admin panel checks for new messages every 4 seconds while the panel is open. Both the chat window and the admin Chat panel always use the live site, from the preview site and GitHub Pages too, so all conversations are in one place.
+- **Live chat** — a "Chat with us" button at the bottom of the page opens a chat window. The visitor writes a message, and the clinic answers from the **Chat** panel in the admin panel. The chat window checks for new replies every 2 seconds while it is open. The admin panel keeps a live connection open, so new messages show at once. A backup check every 15 seconds runs in case the live connection drops. Both the chat window and the admin Chat panel always use the live site, from the preview site and GitHub Pages too, so all conversations are in one place.
 - **Admin panel** (`admin.html`) — Dashboard, Bookings, Chat, Text, Social photos, Page images, and Settings.
   - Text: every line in English and Arabic, saved in `content.json`.
   - Social photos: the photo pool, order, alt text, and crop focus.
   - Page images: the hero, treatment, clinic, and doctor photos.
   - Settings: slideshow on or off, and seconds between changes.
   - Bookings: new requests from the form. You can approve, decline, or delete each one.
-  - Chat: conversations from the site, with an unread badge on the Chat tab.
+  - Chat: conversations from the site, with an unread badge on the Chat tab. You can delete a conversation from the chat view.
 - **Local server** (`local-server.js`) — runs the whole site and the booking service on your computer for testing.
 
 ## Files
@@ -80,6 +80,8 @@ The booking service has these routes:
 | `GET` | `/api/chat/threads` | Admin only | Lists conversations, newest first, with unread counts |
 | `GET` | `/api/chat/thread?threadId=...` | Admin only | Lists one conversation's messages and marks it as read |
 | `POST` | `/api/chat/reply` | Admin only | Sends a clinic reply. Accepts `threadId` and `text`. |
+| `POST` | `/api/chat/delete` | Admin only | Deletes a conversation and all its messages. Accepts `threadId`. |
+| `GET` | `/api/chat/events` | Admin only | Live stream for the admin Chat panel. Sends a signal when a conversation changes. |
 
 Admin routes need the header `x-admin-key` with the admin key.
 
@@ -95,6 +97,6 @@ On the hosted site, the booking service is `deploy/worker.js`. It stores booking
 ## Notes
 
 - **Social updates** — the booking service checks the clinic's Instagram and Facebook through the Meta Graph API. It checks at most once every 5 hours and keeps the newest 6 Instagram photos and newest 6 Facebook photos (30 of each are stored). It needs these Worker secrets: `SOCIAL_TOKEN` (long-lived Facebook Page access token with `pages_read_engagement`, `pages_show_list` and `instagram_basic`), `FB_PAGE_ID` (Facebook Page ID), and `IG_USER_ID` (Instagram Business account ID linked to the page). Without them, the slideshow uses the photos in `content.json`. While the service returns photos, they replace the `content.json` pool in the social section. Photo links from Instagram and Facebook expire, so the service serves each photo through `/api/social/image` and gets a fresh link when needed.
-- **Live chat** — the site keeps a random chat ID in the visitor's browser, so a visitor sees only their own conversation. Chat messages are stored in the D1 tables `chat_threads` and `chat_messages`. The visitor can send up to 20 messages per minute. The clinic sees new messages when the admin panel is open; keep the Chat panel open in a tab to reply live. The local server saves test chats in `deploy/local-chat.json`, which is not in the repository. On hosted copies of the site (the preview site, the live site and GitHub Pages), the chat window and the admin Chat panel all use the live site, so every conversation reaches the live admin panel.
+- **Live chat** — the site keeps a random chat ID in the visitor's browser, so a visitor sees only their own conversation. Chat messages are stored in the D1 tables `chat_threads` and `chat_messages`. The visitor can send up to 20 messages per minute. The clinic sees new messages at once when the admin panel is open; keep the admin panel open in a tab to reply live. The admin panel listens on a live stream (`/api/chat/events`) and falls back to a check every 15 seconds. The local server saves test chats in `deploy/local-chat.json`, which is not in the repository. On hosted copies of the site (the preview site, the live site and GitHub Pages), the chat window and the admin Chat panel all use the live site, so every conversation reaches the live admin panel.
 - The slideshow stops when the browser tab is hidden or when the visitor's system asks for less motion.
 - Booking requests include the patient's name, phone, email, and note. Keep the admin key private and do not commit booking data.

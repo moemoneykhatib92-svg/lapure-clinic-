@@ -907,8 +907,8 @@ const chatMessagesVisitor = async (env, headers, url) => {
   return json({ messages: await chatMessageList(env, threadId) }, 200, headers);
 };
 
-// Admin: the list of conversations, newest first, with unread counts.
-const adminChatThreads = async (env, headers) => {
+// The list of conversations, newest first, with unread counts.
+const chatThreadsList = async (env) => {
   const result = await env.DB.prepare(
     `SELECT t.id, t.name, t.created_at, t.last_at, t.last_sender, t.admin_read_at,
        (SELECT text FROM chat_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_text,
@@ -916,7 +916,7 @@ const adminChatThreads = async (env, headers) => {
           AND (t.admin_read_at IS NULL OR m.created_at > t.admin_read_at)) AS unread
      FROM chat_threads t ORDER BY t.last_at DESC LIMIT 100`
   ).all();
-  const threads = (result.results || []).map((row) => ({
+  return (result.results || []).map((row) => ({
     id: row.id,
     name: row.name || "",
     createdAt: row.created_at,
@@ -925,7 +925,11 @@ const adminChatThreads = async (env, headers) => {
     lastText: row.last_text || "",
     unread: Number(row.unread) || 0,
   }));
-  return json({ threads }, 200, headers);
+};
+
+// Admin: the list of conversations, newest first, with unread counts.
+const adminChatThreads = async (env, headers) => {
+  return json({ threads: await chatThreadsList(env) }, 200, headers);
 };
 
 // Admin: one conversation with all its messages. Opens it and marks it as read.
@@ -971,6 +975,86 @@ const adminChatReply = async (request, env, headers) => {
     .bind(now, now, threadId)
     .run();
   return json({ ok: true, messages: await chatMessageList(env, threadId) }, 200, headers);
+};
+
+// Admin: delete a conversation and all its messages.
+const adminChatDelete = async (request, env, headers) => {
+  const body = await readJson(request);
+  if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400, headers);
+  const threadId = String(body.threadId || "").trim();
+  if (!chatThreadIdOk(threadId)) return json({ error: "Bad request" }, 400, headers);
+  const row = await env.DB.prepare(`SELECT id FROM chat_threads WHERE id = ?`).bind(threadId).first();
+  if (!row) return json({ error: "Conversation not found." }, 404, headers);
+  await env.DB.prepare(`DELETE FROM chat_messages WHERE thread_id = ?`).bind(threadId).run();
+  await env.DB.prepare(`DELETE FROM chat_threads WHERE id = ?`).bind(threadId).run();
+  return json({ ok: true }, 200, headers);
+};
+
+// Admin: a live stream for the Chat panel. The panel keeps this open and gets a
+// signal as soon as a visitor writes, so new messages show at once.
+const CHAT_EVENT_MS = 400;
+const CHAT_STREAM_MS = 60000;
+const CHAT_BEAT_MS = 8000;
+
+// The stream sends the whole conversation list, so the panel can show it at once.
+const chatSignal = async (env) => JSON.stringify({ threads: await chatThreadsList(env) });
+
+const adminChatEvents = async (request, env, headers) => {
+  const stream = new ReadableStream({
+    async start(controller) {
+      const encoder = new TextEncoder();
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        try {
+          controller.close();
+        } catch (error) {
+          /* already closed */
+        }
+      };
+      const send = (text) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(text));
+        } catch (error) {
+          closed = true;
+        }
+      };
+      request.signal.addEventListener("abort", close);
+      const endAt = Date.now() + CHAT_STREAM_MS;
+      let last = "";
+      let beatAt = Date.now();
+      try {
+        last = await chatSignal(env);
+        send(`data: ${last}\n\n`);
+        while (!closed && Date.now() < endAt) {
+          await new Promise((resolve) => setTimeout(resolve, CHAT_EVENT_MS));
+          if (closed) break;
+          const next = await chatSignal(env);
+          if (next !== last) {
+            last = next;
+            beatAt = Date.now();
+            send(`data: ${next}\n\n`);
+          } else if (Date.now() - beatAt > CHAT_BEAT_MS) {
+            beatAt = Date.now();
+            send(": keep-alive\n\n");
+          }
+        }
+      } catch (error) {
+        /* stream closed by the browser or a storage error */
+      }
+      close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store, no-transform",
+      ...headers,
+    },
+  });
 };
 
 export default {
@@ -1054,6 +1138,14 @@ export default {
 
     if (path === "/api/chat/reply" && request.method === "POST") {
       return adminChatReply(request, env, headers);
+    }
+
+    if (path === "/api/chat/delete" && request.method === "POST") {
+      return adminChatDelete(request, env, headers);
+    }
+
+    if (path === "/api/chat/events" && request.method === "GET") {
+      return adminChatEvents(request, env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);

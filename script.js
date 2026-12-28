@@ -851,7 +851,7 @@ const CHAT_ORIGIN = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname
   ? ""
   : "https://lapure-clinic-31c711.freebuff.site";
 const CHAT_API = CHAT_ORIGIN + "/api/chat";
-const CHAT_POLL_MS = 3000;
+const CHAT_POLL_MS = 2000;
 const CHAT_ID_KEY = "lapure-chat-id";
 const CHAT_NAME_KEY = "lapure-chat-name";
 

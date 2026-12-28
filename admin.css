@@ -727,8 +727,17 @@ textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outlin
   background: var(--paper);
   border: 1px solid var(--line);
 }
-.chat-view-head { padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.chat-view-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
 .chat-view-head h3 { font-size: 1.35rem; }
+.chat-delete { flex: none; padding: 8px 14px; font-size: 0.68rem; }
+.chat-delete:hover { border-color: #a14634; color: #a14634; }
 .chat-messages {
   flex: 1;
   display: flex;
