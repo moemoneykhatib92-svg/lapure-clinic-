@@ -2,6 +2,10 @@
 // The admin key is checked by the booking service. It is never stored in this file.
 
 const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
+// The panel talks to the site that serves it (preview or live), so bookings and
+// chat match the page visitors use. Other hosts, such as GitHub Pages, use the live site.
+const HOSTED_ON_FREEBUFF = /(^|\.)freebuff\.site$/i.test(location.hostname);
+const DEFAULT_API_BASE = HOSTED_ON_FREEBUFF ? location.origin : SITE_URL;
 
 const PANEL_TITLES = {
   dashboard: "Dashboard",
@@ -60,10 +64,25 @@ const isLocalAddress = (address) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$
 const API_STORAGE_KEY = "lapure-api-v2";
 const cleanBase = (value) => String(value || "").trim().replace(/\/+$/, "");
 
+// True when the address is another hosted copy of the site (preview or live).
+const isOtherHostedCopy = (address) => {
+  if (!HOSTED_ON_FREEBUFF || !/^https?:\/\//i.test(String(address || ""))) return false;
+  try {
+    const url = new URL(address);
+    return /(^|\.)freebuff\.site$/i.test(url.hostname) && url.origin !== location.origin;
+  } catch (error) {
+    return false;
+  }
+};
+
 let savedApiBase = "";
 try {
   savedApiBase = cleanBase(localStorage.getItem(API_STORAGE_KEY) || "");
   localStorage.removeItem("lapure-api");
+  if (isOtherHostedCopy(savedApiBase)) {
+    savedApiBase = "";
+    localStorage.removeItem(API_STORAGE_KEY);
+  }
 } catch (error) {
   savedApiBase = "";
 }
@@ -75,7 +94,7 @@ const state = {
   fileHandle: null,
   adminKey: "",
   // Bookings come from the live site by default, even when the panel is opened locally.
-  apiBase: savedApiBase || SITE_URL,
+  apiBase: savedApiBase || DEFAULT_API_BASE,
   bookings: [],
   bookingsError: "",
   bookingStatus: "pending",
@@ -845,10 +864,11 @@ const onBookingAction = (event) => {
 
 const onApiBase = () => {
   const input = $("#apiBase");
-  state.apiBase = cleanBase(input.value) || SITE_URL;
+  state.apiBase = cleanBase(input.value) || DEFAULT_API_BASE;
   input.value = state.apiBase;
   try {
-    localStorage.setItem(API_STORAGE_KEY, state.apiBase);
+    if (isOtherHostedCopy(state.apiBase)) localStorage.removeItem(API_STORAGE_KEY);
+    else localStorage.setItem(API_STORAGE_KEY, state.apiBase);
   } catch (error) {
     /* storage may be off */
   }
@@ -1376,7 +1396,7 @@ const onUnlock = async (event) => {
   event.preventDefault();
   const value = $("#adminKey").value.trim();
   const baseInput = $("#lockApiBase");
-  const base = cleanBase(baseInput ? baseInput.value : "") || SITE_URL;
+  const base = cleanBase(baseInput ? baseInput.value : "") || DEFAULT_API_BASE;
   const error = $("#lockError");
   const button = $("#lockForm button[type=\"submit\"]");
   if (!value) return;
@@ -1416,7 +1436,8 @@ const onUnlock = async (event) => {
   }
 
   try {
-    localStorage.setItem(API_STORAGE_KEY, base);
+    if (isOtherHostedCopy(base)) localStorage.removeItem(API_STORAGE_KEY);
+    else localStorage.setItem(API_STORAGE_KEY, base);
   } catch (storageError) {
     /* storage may be off */
   }
