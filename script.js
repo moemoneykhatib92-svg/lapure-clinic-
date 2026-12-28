@@ -867,6 +867,7 @@ let chatMessages = [];
 let chatOpen = false;
 let chatBusy = false;
 let chatTimer = null;
+let chatClinicSeen = "";
 
 try {
   chatId = localStorage.getItem(CHAT_ID_KEY) || "";
@@ -882,6 +883,46 @@ try {
 
 const chatSetError = (text) => {
   if (chatError) chatError.textContent = text || "";
+};
+
+// Notification sound for new clinic replies. Browsers allow sound only after
+// the visitor touches or clicks the page, so the audio starts on first input.
+let chatAudio = null;
+const chatSoundReady = () => {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!chatAudio) chatAudio = new Ctx();
+    if (chatAudio.state === "suspended") chatAudio.resume();
+    return chatAudio;
+  } catch (error) {
+    return null;
+  }
+};
+const playChatSound = () => {
+  const ctx = chatSoundReady();
+  if (!ctx) return;
+  try {
+    const start = ctx.currentTime + 0.01;
+    [
+      [880, 0, 0.16],
+      [1320, 0.16, 0.24],
+    ].forEach(([freq, offset, length]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, start + offset);
+      gain.gain.exponentialRampToValueAtTime(0.2, start + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + length);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start + offset);
+      osc.stop(start + offset + length + 0.03);
+    });
+  } catch (error) {
+    /* sound is optional */
+  }
 };
 
 const renderChat = () => {
@@ -924,6 +965,14 @@ const loadChatMessages = async (silent) => {
     if (changed) {
       chatMessages = next;
       renderChat();
+      const latestClinic = [...next].reverse().find((message) => message.sender === "clinic");
+      if (latestClinic) {
+        if (!chatClinicSeen) chatClinicSeen = latestClinic.id;
+        else if (latestClinic.id !== chatClinicSeen) {
+          chatClinicSeen = latestClinic.id;
+          playChatSound();
+        }
+      }
     }
     if (!silent) chatSetError("");
   } catch (error) {
@@ -950,6 +999,7 @@ const startChatPolling = () => {
 
 const openChat = () => {
   if (!chatWidget || !chatPanel) return;
+  chatSoundReady();
   chatOpen = true;
   chatWidget.classList.add("is-open");
   chatPanel.hidden = false;
@@ -994,6 +1044,8 @@ const sendChatMessage = async (event) => {
       throw failure;
     }
     chatMessages = Array.isArray(data.messages) ? data.messages : chatMessages;
+    const seenClinic = [...chatMessages].reverse().find((message) => message.sender === "clinic");
+    if (seenClinic) chatClinicSeen = seenClinic.id;
     chatInput.value = "";
     if (chatName) {
       try {
@@ -1017,6 +1069,8 @@ const sendChatMessage = async (event) => {
 };
 
 if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
+  document.addEventListener("pointerdown", chatSoundReady, { passive: true });
+  document.addEventListener("keydown", chatSoundReady);
   chatLauncher.addEventListener("click", () => (chatOpen ? closeChat() : openChat()));
   chatClose.addEventListener("click", closeChat);
   chatForm.addEventListener("submit", sendChatMessage);

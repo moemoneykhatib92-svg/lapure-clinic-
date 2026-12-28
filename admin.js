@@ -1146,6 +1146,67 @@ const setChatNote = (text, tone) => {
   note.className = "booking-note" + (tone ? " is-" + tone : "");
 };
 
+// Notification sound for new visitor messages in the admin panel.
+let chatAudio = null;
+const chatSoundReady = () => {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!chatAudio) chatAudio = new Ctx();
+    if (chatAudio.state === "suspended") chatAudio.resume();
+    return chatAudio;
+  } catch (error) {
+    return null;
+  }
+};
+const playChatSound = () => {
+  const ctx = chatSoundReady();
+  if (!ctx) return;
+  try {
+    const start = ctx.currentTime + 0.01;
+    [
+      [880, 0, 0.16],
+      [1320, 0.16, 0.24],
+    ].forEach(([freq, offset, length]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, start + offset);
+      gain.gain.exponentialRampToValueAtTime(0.2, start + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + length);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start + offset);
+      osc.stop(start + offset + length + 0.03);
+    });
+  } catch (error) {
+    /* sound is optional */
+  }
+};
+
+// Play once for each new visitor message. The first list only marks the
+// conversations that are already there, so opening the panel stays quiet.
+const chatSoundKeys = new Set();
+let chatSoundArmed = false;
+const noteChatIncoming = (threads) => {
+  let fresh = false;
+  threads.forEach((thread) => {
+    const key = `${thread.id}|${thread.lastAt}|${thread.lastText}`;
+    if (chatSoundKeys.has(key)) return;
+    chatSoundKeys.add(key);
+    if (thread.lastSender === "visitor") fresh = true;
+  });
+  if (!chatSoundArmed) {
+    chatSoundArmed = true;
+    return;
+  }
+  if (fresh) playChatSound();
+};
+
+document.addEventListener("pointerdown", chatSoundReady, { passive: true });
+document.addEventListener("keydown", chatSoundReady);
+
 const prettyChatTime = (value) => {
   const date = new Date(value || "");
   if (Number.isNaN(date.getTime())) return "";
@@ -1263,7 +1324,9 @@ const loadChatThreads = async (silent) => {
     }
     if (!response.ok) throw new Error(`The site returned ${response.status}`);
     const data = await response.json();
-    state.chatThreads = Array.isArray(data.threads) ? data.threads : [];
+    const nextThreads = Array.isArray(data.threads) ? data.threads : [];
+    noteChatIncoming(nextThreads);
+    state.chatThreads = nextThreads;
     state.chatThreadsError = "";
     renderChatThreads();
     const count = state.chatThreads.length;
@@ -1402,6 +1465,7 @@ const applyChatList = (data) => {
       );
     });
   if (!changed) return;
+  noteChatIncoming(next);
   state.chatThreads = next;
   state.chatThreadsError = "";
   renderChatThreads();
