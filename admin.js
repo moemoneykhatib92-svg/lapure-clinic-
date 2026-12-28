@@ -862,6 +862,11 @@ const onBookingAction = (event) => {
   changeBooking(id, next);
 };
 
+// Chat always reads the live site, so messages from every copy of the site show
+// in one list. A local server keeps its own test chats.
+const LIVE_CHAT_URL = "https://lapure-clinic-31c711.freebuff.site";
+const chatUrl = (path) => (isLocalAddress(state.apiBase) ? state.apiBase : LIVE_CHAT_URL) + path;
+
 const onApiBase = () => {
   const input = $("#apiBase");
   state.apiBase = cleanBase(input.value) || DEFAULT_API_BASE;
@@ -1243,7 +1248,7 @@ const loadChatThreads = async (silent) => {
   if (!state.adminKey || !$("#chatThreadList")) return;
   if (!silent) setChatNote("Loading conversations…", "loading");
   try {
-    const response = await fetch(apiUrl("/api/chat/threads"), {
+    const response = await fetch(chatUrl("/api/chat/threads"), {
       headers: { "x-admin-key": state.adminKey },
       cache: "no-store",
     });
@@ -1280,7 +1285,7 @@ const openChatThread = async (id, silent) => {
     renderChatMessages();
   }
   try {
-    const response = await fetch(apiUrl(`/api/chat/thread?threadId=${encodeURIComponent(id)}`), {
+    const response = await fetch(chatUrl(`/api/chat/thread?threadId=${encodeURIComponent(id)}`), {
       headers: { "x-admin-key": state.adminKey },
       cache: "no-store",
     });
@@ -1318,7 +1323,7 @@ const sendChatReply = async (event) => {
   const button = $("#chatReplyForm button[type=\"submit\"]");
   if (button) button.disabled = true;
   try {
-    const response = await fetch(apiUrl("/api/chat/reply"), {
+    const response = await fetch(chatUrl("/api/chat/reply"), {
       method: "POST",
       headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
       body: JSON.stringify({ threadId, text }),

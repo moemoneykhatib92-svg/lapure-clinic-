@@ -844,8 +844,12 @@ const chatInput = document.getElementById("chatInput");
 const chatError = document.getElementById("chatError");
 const chatSendBtn = chatForm ? chatForm.querySelector('button[type="submit"]') : null;
 
-// Use the same server as the page, including the local dev server.
-const CHAT_ORIGIN = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname) ? "" : SOCIAL_ORIGIN;
+// Live chat always talks to the live site, even from the preview site or GitHub Pages,
+// so every visitor message reaches the clinic admin panel in one place.
+// The local dev server keeps its own test chats.
+const CHAT_ORIGIN = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)
+  ? ""
+  : "https://lapure-clinic-31c711.freebuff.site";
 const CHAT_API = CHAT_ORIGIN + "/api/chat";
 const CHAT_POLL_MS = 3000;
 const CHAT_ID_KEY = "lapure-chat-id";
