@@ -41,6 +41,7 @@
       <button type="button" data-panel="mail">Mail</button>
       <button type="button" data-panel="text">Text</button>
       <button type="button" data-panel="faq">FAQ</button>
+      <button type="button" data-panel="results">Before &amp; after</button>
       <button type="button" data-panel="photos">Social photos</button>
       <button type="button" data-panel="images">Page images</button>
       <button type="button" data-panel="settings">Settings</button>
@@ -150,6 +151,7 @@
           <li><strong>Mail</strong> — the clinic employee mail addresses with @lapure.com. Add, search, copy or delete them.</li>
           <li><strong>Text</strong> — every heading, paragraph, price, review and nav label, in English and Arabic.</li>
           <li><strong>FAQ</strong> — the questions and answers in the FAQ section below Contact us. Add, edit, reorder or remove them in English and Arabic.</li>
+          <li><strong>Before &amp; after</strong> — the photos and captions in the results slider in the Treatments section. Add, edit, reorder or remove them in English and Arabic.</li>
           <li><strong>Social photos</strong> — the Instagram and Facebook photo pool, its order, alt text and crop position.</li>
           <li><strong>Page images</strong> — hero, treatment cards, clinic and doctor photos.</li>
           <li><strong>Settings</strong> — slideshow on or off, and how fast it changes.</li>
@@ -262,6 +264,18 @@
         <div class="faq-admin" id="faqAdmin"></div>
         <p class="faq-admin-add">
           <button class="btn btn-solid" type="button" id="addFaq">Add question</button>
+        </p>
+      </div>
+    </section>
+
+    <!-- Before & after -->
+    <section class="panel" data-panel="results">
+      <div class="block">
+        <h3>Before &amp; after results</h3>
+        <p class="hint">These photos show in the results slider in the Treatments section. Put the image file in <code>images/</code> or <code>images/social/</code> first, then type its path here. Write the caption and the alt text for screen readers in English and Arabic. A result with no image path does not show on the site. Press <strong>Save</strong>, then deploy the site to publish.</p>
+        <div class="faq-admin" id="resultsAdmin"></div>
+        <p class="faq-admin-add">
+          <button class="btn btn-solid" type="button" id="addResult">Add result</button>
         </p>
       </div>
     </section>

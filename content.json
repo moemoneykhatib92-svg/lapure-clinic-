@@ -246,14 +246,6 @@
       "en": "Real clinic posts. Individual results vary.",
       "ar": "منشورات حقيقية من العيادة. تختلف النتائج من شخص لآخر."
     },
-    "results.s1": {
-      "en": "Lip filler — before and after",
-      "ar": "فيلر الشفاه — قبل وبعد"
-    },
-    "results.s2": {
-      "en": "Frax Pro laser — acne scarring, before and after",
-      "ar": "ليزر Frax Pro — آثار حب الشباب، قبل وبعد"
-    },
     "bar.call": {
       "en": "Call",
       "ar": "اتصل"
@@ -864,6 +856,41 @@
       "a": {
         "en": "No. Results differ from person to person. Every treatment needs a consultation first to check that it suits you.",
         "ar": "لا. تختلف النتائج من شخص لآخر. كل علاج يحتاج استشارة أولًا للتأكد من ملاءمته لك."
+      }
+    }
+  ],
+  "results": [
+    {
+      "src": "images/social/fb-6.jpg",
+      "alt": {
+        "en": "Before and after lip filler at LaPure",
+        "ar": "قبل وبعد فيلر الشفاه في LaPure"
+      },
+      "caption": {
+        "en": "Lip filler — before and after",
+        "ar": "فيلر الشفاه — قبل وبعد"
+      }
+    },
+    {
+      "src": "images/social/fb-3.jpg",
+      "alt": {
+        "en": "Before and after Frax Pro laser for acne scarring at LaPure",
+        "ar": "قبل وبعد ليزر Frax Pro لآثار حب الشباب في LaPure"
+      },
+      "caption": {
+        "en": "Frax Pro laser — acne scarring, before and after",
+        "ar": "ليزر Frax Pro — آثار حب الشباب، قبل وبعد"
+      }
+    },
+    {
+      "src": "images/social/fb-5.jpg",
+      "alt": {
+        "en": "Before and after body contouring with Cristal Pro at LaPure",
+        "ar": "قبل وبعد نحت الجسم بجهاز Cristal Pro في LaPure"
+      },
+      "caption": {
+        "en": "Cristal Pro — body contouring, before and after",
+        "ar": "Cristal Pro — نحت الجسم، قبل وبعد"
       }
     }
   ],

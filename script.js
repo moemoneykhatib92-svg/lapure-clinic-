@@ -100,8 +100,6 @@ const AR = {
   "results.eyebrow": "قبل وبعد",
   "results.title": "نتائج من العيادة.",
   "results.note": "منشورات حقيقية من العيادة. تختلف النتائج من شخص لآخر.",
-  "results.s1": "فيلر الشفاه — قبل وبعد",
-  "results.s2": "ليزر Frax Pro — آثار حب الشباب، قبل وبعد",
 
   "bar.call": "اتصل",
   "bar.wa": "واتساب",
@@ -406,6 +404,80 @@ const renderFaq = () => {
   });
 };
 
+// Before/after results: the admin panel edits this list in content.json. This
+// default list shows when content.json has no results list yet.
+const DEFAULT_RESULTS = [
+  {
+    src: "images/social/fb-6.jpg",
+    alt: { en: "Before and after lip filler at LaPure", ar: "قبل وبعد فيلر الشفاه في LaPure" },
+    caption: { en: "Lip filler — before and after", ar: "فيلر الشفاه — قبل وبعد" },
+  },
+  {
+    src: "images/social/fb-3.jpg",
+    alt: { en: "Before and after Frax Pro laser for acne scarring at LaPure", ar: "قبل وبعد ليزر Frax Pro لآثار حب الشباب في LaPure" },
+    caption: { en: "Frax Pro laser — acne scarring, before and after", ar: "ليزر Frax Pro — آثار حب الشباب، قبل وبعد" },
+  },
+  {
+    src: "images/social/fb-5.jpg",
+    alt: { en: "Before and after body contouring with Cristal Pro at LaPure", ar: "قبل وبعد نحت الجسم بجهاز Cristal Pro في LaPure" },
+    caption: { en: "Cristal Pro — body contouring, before and after", ar: "Cristal Pro — نحت الجسم، قبل وبعد" },
+  },
+];
+
+let resultIndex = 0;
+
+const renderResults = () => {
+  const stage = document.getElementById("resultsStage");
+  const dots = document.getElementById("resultsDots");
+  if (!stage || !dots) return;
+  const pick = (entry) => {
+    if (!entry || typeof entry !== "object") return "";
+    const value = lang === "ar" ? entry.ar || entry.en : entry.en || entry.ar;
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const source = CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results : DEFAULT_RESULTS;
+  const items = source
+    .map((item) => ({
+      src: item && typeof item.src === "string" ? item.src.trim() : "",
+      alt: pick(item && item.alt),
+      caption: pick(item && item.caption),
+    }))
+    .filter((item) => item.src);
+
+  stage.textContent = "";
+  dots.textContent = "";
+  const block = document.getElementById("results");
+
+  if (!items.length) {
+    if (block) block.hidden = true;
+    return;
+  }
+  if (block) block.hidden = false;
+  if (resultIndex < 0 || resultIndex >= items.length) resultIndex = 0;
+
+  items.forEach((item, index) => {
+    const active = index === resultIndex;
+    const figure = document.createElement("figure");
+    figure.className = "results-slide" + (active ? " is-active" : "");
+    const img = document.createElement("img");
+    img.src = item.src;
+    img.alt = item.alt;
+    img.loading = "lazy";
+    const caption = document.createElement("figcaption");
+    caption.textContent = item.caption;
+    figure.append(img, caption);
+    stage.append(figure);
+
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "device-dot" + (active ? " is-active" : "");
+    dot.setAttribute("data-results-dot", String(index));
+    dot.setAttribute("aria-label", `Show result ${index + 1}`);
+    dot.setAttribute("aria-pressed", active ? "true" : "false");
+    dots.append(dot);
+  });
+};
+
 const WA_NUMBER = "962775060100";
 const WA_TEXT = {
   chat: {
@@ -471,6 +543,7 @@ const applyLang = (next, persist = true) => {
 
   applyWaText();
   renderFaq();
+  renderResults();
 
   const root = document.documentElement;
   root.setAttribute("lang", lang);
@@ -737,29 +810,30 @@ const startSocialSlideshow = () => {
 
 /* ---------- Before & after slider ---------- */
 
-const resultSlides = Array.from(document.querySelectorAll("#results .results-slide"));
-const resultDots = Array.from(document.querySelectorAll("#results .device-dot"));
-let resultIndex = 0;
-
 const showResult = (index) => {
-  if (!resultSlides.length) return;
-  resultIndex = (index + resultSlides.length) % resultSlides.length;
-  resultSlides.forEach((slide, n) => slide.classList.toggle("is-active", n === resultIndex));
-  resultDots.forEach((dot, n) => {
+  const slides = Array.from(document.querySelectorAll("#results .results-slide"));
+  const dots = Array.from(document.querySelectorAll("#results .device-dot"));
+  if (!slides.length) return;
+  resultIndex = (index + slides.length) % slides.length;
+  slides.forEach((slide, n) => slide.classList.toggle("is-active", n === resultIndex));
+  dots.forEach((dot, n) => {
     const on = n === resultIndex;
     dot.classList.toggle("is-active", on);
     dot.setAttribute("aria-pressed", on ? "true" : "false");
   });
 };
 
-if (resultSlides.length) {
+const resultDotsHost = document.getElementById("resultsDots");
+if (resultDotsHost) {
   document.querySelectorAll("#results [data-results]").forEach((button) => {
     button.addEventListener("click", () => {
       showResult(resultIndex + (button.getAttribute("data-results") === "prev" ? -1 : 1));
     });
   });
-  resultDots.forEach((dot) => {
-    dot.addEventListener("click", () => showResult(Number(dot.getAttribute("data-results-dot")) || 0));
+  resultDotsHost.addEventListener("click", (event) => {
+    const dot = event.target.closest("[data-results-dot]");
+    if (!dot) return;
+    showResult(Number(dot.getAttribute("data-results-dot")) || 0);
   });
 }
 

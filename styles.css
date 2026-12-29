@@ -1937,52 +1937,44 @@ html[dir="rtl"] .chat-title { font-weight: 500; }
   .chat-launcher { padding: 13px 20px; }
 }
 
-/* ---------- Mobile quick actions bar ---------- */
+/* ---------- Mobile quick actions: floating circles above the chat button ---------- */
 
 .mobile-bar { display: none; }
 
 @media (max-width: 900px) {
   .mobile-bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    right: 22px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     z-index: 55;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: rgba(255, 253, 249, 0.97);
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -6px 20px rgba(29, 42, 35, 0.08);
-  }
-  .mobile-bar-btn {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 8px 4px;
+    gap: 10px;
+  }
+  .mobile-bar-btn {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
     border: 1px solid var(--line);
-    border-radius: var(--r-sm);
+    border-radius: 50%;
     background: #fffdf9;
     color: var(--ink);
-    font-family: var(--sans);
-    font-size: 0.62rem;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    box-shadow: 0 8px 22px rgba(29, 42, 35, 0.16);
+    transition: transform 0.2s var(--ease), background 0.2s var(--ease);
   }
+  .mobile-bar-btn:active { transform: scale(0.95); }
   .mobile-bar-btn svg { flex: none; }
   .mobile-bar-btn--wa { background: #1f9d55; border-color: #1f9d55; color: #fff; }
   .mobile-bar-btn--book { background: var(--green); border-color: var(--green); color: #f6f2e9; }
-  .site-footer { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
-  .chat { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
-  .chat-panel { height: min(66vh, 500px); height: min(66dvh, 500px); }
-  html[dir="rtl"] .mobile-bar-btn {
-    font-family: "Tajawal", var(--sans);
-    letter-spacing: 0;
-    text-transform: none;
-    font-size: 0.82rem;
+  html[dir="rtl"] .mobile-bar { right: auto; left: 22px; }
+}
+
+@media (max-width: 560px) {
+  .mobile-bar {
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
+  html[dir="rtl"] .mobile-bar { right: auto; left: 12px; }
 }

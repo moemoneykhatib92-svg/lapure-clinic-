@@ -14,6 +14,7 @@ const PANEL_TITLES = {
   mail: "Mail",
   text: "Text",
   faq: "FAQ",
+  results: "Before and after",
   photos: "Social photos",
   images: "Page images",
   settings: "Settings",
@@ -362,10 +363,123 @@ const onAddFaq = () => {
   if (first) first.focus();
 };
 
+// Before/after editor: each result has an image path and a caption and alt
+// text in English and Arabic.
+const renderResultsAdmin = () => {
+  const host = $("#resultsAdmin");
+  if (!host) return;
+  host.textContent = "";
+  (state.data.results || []).forEach((item, index) => {
+    const preview = make("img", { class: "result-admin-preview", alt: "" });
+    preview.hidden = !item.src;
+    if (item.src) {
+      preview.src = item.src;
+      preview.onerror = () => { preview.hidden = true; };
+    }
+    const src = make("input", { type: "text", "data-result": index, "data-part": "src", list: "photoFiles", placeholder: "images/social/fb-6.jpg" });
+    src.value = item.src;
+    const capEn = make("input", { type: "text", "data-result": index, "data-part": "caption", "data-lang": "en", placeholder: "Caption in English" });
+    capEn.value = item.caption.en;
+    const capAr = make("input", { type: "text", "data-result": index, "data-part": "caption", "data-lang": "ar", dir: "rtl", placeholder: "العنوان بالعربية" });
+    capAr.value = item.caption.ar;
+    const altEn = make("input", { type: "text", "data-result": index, "data-part": "alt", "data-lang": "en", placeholder: "Alt text in English" });
+    altEn.value = item.alt.en;
+    const altAr = make("input", { type: "text", "data-result": index, "data-part": "alt", "data-lang": "ar", dir: "rtl", placeholder: "النص البديل بالعربية" });
+    altAr.value = item.alt.ar;
+
+    host.append(
+      make("article", { class: "faq-admin-row" }, [
+        make("div", { class: "faq-admin-head" }, [
+          make("span", { class: "faq-admin-num", text: `Result ${index + 1}` }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-result": index, "data-result-act": "up", text: "Up" }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-result": index, "data-result-act": "down", text: "Down" }),
+          make("button", { type: "button", class: "btn btn-quiet", "data-result": index, "data-result-act": "remove", text: "Remove" }),
+        ]),
+        make("div", { class: "result-admin-top" }, [
+          preview,
+          make("label", {}, [document.createTextNode("Image path"), src]),
+        ]),
+        make("div", { class: "faq-admin-fields" }, [
+          make("label", {}, [document.createTextNode("Caption · English"), capEn]),
+          make("label", { dir: "rtl" }, [document.createTextNode("العنوان · العربية"), capAr]),
+          make("label", {}, [document.createTextNode("Alt text · English"), altEn]),
+          make("label", { dir: "rtl" }, [document.createTextNode("النص البديل · العربية"), altAr]),
+        ]),
+      ])
+    );
+  });
+
+  if (!(state.data.results || []).length) {
+    host.append(
+      make("div", { class: "empty" }, [
+        make("p", { class: "empty-title", text: "No before and after results yet." }),
+        make("p", { class: "empty-note", text: "Press Add result to add the first one." }),
+      ])
+    );
+  }
+};
+
+const onResultsInput = (event) => {
+  const field = event.target;
+  const index = Number(field.getAttribute("data-result"));
+  const part = field.getAttribute("data-part");
+  const lang = field.getAttribute("data-lang");
+  if (!part || Number.isNaN(index) || !state.data || !state.data.results[index]) return;
+  if (part === "src") {
+    state.data.results[index].src = field.value.trim();
+    const preview = field.closest(".faq-admin-row") && field.closest(".faq-admin-row").querySelector(".result-admin-preview");
+    if (preview) {
+      preview.hidden = !field.value.trim();
+      preview.src = field.value.trim();
+      preview.onerror = () => { preview.hidden = true; };
+    }
+  } else {
+    if (!lang) return;
+    if (!state.data.results[index][part]) state.data.results[index][part] = { en: "", ar: "" };
+    state.data.results[index][part][lang] = field.value;
+  }
+  markDirty();
+};
+
+const onResultsAction = (event) => {
+  const button = event.target.closest("button[data-result-act]");
+  if (!button || !state.data || !Array.isArray(state.data.results)) return;
+  const index = Number(button.getAttribute("data-result"));
+  const act = button.getAttribute("data-result-act");
+  if (Number.isNaN(index)) return;
+  const list = state.data.results;
+  if (act === "remove") list.splice(index, 1);
+  if (act === "up" && index > 0) {
+    const swap = list[index - 1];
+    list[index - 1] = list[index];
+    list[index] = swap;
+  }
+  if (act === "down" && index < list.length - 1) {
+    const swap = list[index + 1];
+    list[index + 1] = list[index];
+    list[index] = swap;
+  }
+  markDirty();
+  renderResultsAdmin();
+};
+
+const onAddResult = () => {
+  if (!state.data) return;
+  if (!Array.isArray(state.data.results)) state.data.results = [];
+  state.data.results.push({ src: "", alt: { en: "", ar: "" }, caption: { en: "", ar: "" } });
+  markDirty();
+  renderResultsAdmin();
+  const rows = $$("#resultsAdmin .faq-admin-row");
+  const last = rows[rows.length - 1];
+  const first = last && last.querySelector("input");
+  if (first) first.focus();
+};
+
 const renderAll = () => {
   renderStats();
   renderText();
   renderFaqAdmin();
+  renderResultsAdmin();
   renderPhotos();
   renderImages();
   renderSettings();
@@ -391,6 +505,16 @@ const normalise = (raw) => {
     return {
       q: { en: textOr(q.en), ar: textOr(q.ar) },
       a: { en: textOr(a.en), ar: textOr(a.ar) },
+    };
+  });
+  data.results = (Array.isArray(data.results) ? data.results : []).map((item) => {
+    const entry = item && typeof item === "object" ? item : {};
+    const alt = entry.alt && typeof entry.alt === "object" ? entry.alt : {};
+    const caption = entry.caption && typeof entry.caption === "object" ? entry.caption : {};
+    return {
+      src: textOr(entry.src).trim(),
+      alt: { en: textOr(alt.en), ar: textOr(alt.ar) },
+      caption: { en: textOr(caption.en), ar: textOr(caption.ar) },
     };
   });
   data.images = data.images && typeof data.images === "object" ? data.images : {};
@@ -2114,6 +2238,10 @@ const boot = () => {
   $("#faqAdmin").addEventListener("input", onFaqInput);
   $("#faqAdmin").addEventListener("click", onFaqAction);
   $("#addFaq").addEventListener("click", onAddFaq);
+
+  $("#resultsAdmin").addEventListener("input", onResultsInput);
+  $("#resultsAdmin").addEventListener("click", onResultsAction);
+  $("#addResult").addEventListener("click", onAddResult);
 
   $("#imageGrid").addEventListener("input", onImageInput);
   $("#slideshowOn").addEventListener("change", onSettingsInput);
