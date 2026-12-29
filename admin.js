@@ -363,20 +363,46 @@ const onAddFaq = () => {
   if (first) first.focus();
 };
 
-// Before/after editor: each result has an image path and a caption and alt
-// text in English and Arabic.
+// Before/after editor: each result has an image path or URL and a caption and
+// alt text in English and Arabic.
+const resultImageSrc = (value) => {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  if (/^\/\//.test(raw)) return "https:" + raw;
+  if (/^www\./i.test(raw)) return "https://" + raw;
+  return raw;
+};
+
+const showResultPreview = (preview, note, value) => {
+  const srcValue = resultImageSrc(value);
+  preview.hidden = !srcValue;
+  if (note) note.hidden = true;
+  if (!srcValue) {
+    preview.removeAttribute("src");
+    return;
+  }
+  preview.onload = () => { if (note) note.hidden = true; };
+  preview.onerror = () => {
+    preview.hidden = true;
+    if (note) {
+      note.textContent = "This image could not be loaded. Check the path or URL.";
+      note.hidden = false;
+    }
+  };
+  preview.src = srcValue;
+};
+
 const renderResultsAdmin = () => {
   const host = $("#resultsAdmin");
   if (!host) return;
   host.textContent = "";
   (state.data.results || []).forEach((item, index) => {
     const preview = make("img", { class: "result-admin-preview", alt: "" });
-    preview.hidden = !item.src;
-    if (item.src) {
-      preview.src = item.src;
-      preview.onerror = () => { preview.hidden = true; };
-    }
-    const src = make("input", { type: "text", "data-result": index, "data-part": "src", list: "photoFiles", placeholder: "images/social/fb-6.jpg" });
+    preview.referrerPolicy = "no-referrer";
+    const note = make("p", { class: "result-admin-note", role: "status" });
+    note.hidden = true;
+    showResultPreview(preview, note, item.src);
+    const src = make("input", { type: "text", "data-result": index, "data-part": "src", list: "photoFiles", placeholder: "images/social/fb-6.jpg or https://…" });
     src.value = item.src;
     const capEn = make("input", { type: "text", "data-result": index, "data-part": "caption", "data-lang": "en", placeholder: "Caption in English" });
     capEn.value = item.caption.en;
@@ -397,8 +423,9 @@ const renderResultsAdmin = () => {
         ]),
         make("div", { class: "result-admin-top" }, [
           preview,
-          make("label", {}, [document.createTextNode("Image path"), src]),
+          make("label", {}, [document.createTextNode("Image path or URL"), src]),
         ]),
+        note,
         make("div", { class: "faq-admin-fields" }, [
           make("label", {}, [document.createTextNode("Caption · English"), capEn]),
           make("label", { dir: "rtl" }, [document.createTextNode("العنوان · العربية"), capAr]),
@@ -427,11 +454,14 @@ const onResultsInput = (event) => {
   if (!part || Number.isNaN(index) || !state.data || !state.data.results[index]) return;
   if (part === "src") {
     state.data.results[index].src = field.value.trim();
-    const preview = field.closest(".faq-admin-row") && field.closest(".faq-admin-row").querySelector(".result-admin-preview");
-    if (preview) {
-      preview.hidden = !field.value.trim();
-      preview.src = field.value.trim();
-      preview.onerror = () => { preview.hidden = true; };
+    const row = field.closest(".faq-admin-row");
+    if (row) {
+      clearTimeout(row._previewTimer);
+      row._previewTimer = setTimeout(() => {
+        const preview = row.querySelector(".result-admin-preview");
+        const note = row.querySelector(".result-admin-note");
+        if (preview) showResultPreview(preview, note, field.value);
+      }, 500);
     }
   } else {
     if (!lang) return;

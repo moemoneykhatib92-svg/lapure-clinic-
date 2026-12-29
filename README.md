@@ -9,7 +9,7 @@ The site has English and Arabic text, an appointment request form, a live chat b
 ## Features
 
 - **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, contact, FAQ, and certification sections.
-- **Before & after** — a photo slider in the Treatments section with real clinic before-and-after posts. Use the arrows or dots to change the result. The **Before & after** tab in the admin panel lets you add, edit, reorder or remove results. The site builds the slider from `content.json`, so a result with no image path does not show.
+- **Before & after** — a photo slider in the Treatments section with real clinic before-and-after posts. Use the arrows or dots to change the result. The **Before & after** tab in the admin panel lets you add, edit, reorder or remove results. Each result uses a file in the site (`images/…`) or a full image link from another site (`https://…`). The site builds the slider from `content.json`, so a result with no image path or link does not show. If an image cannot load, the slider removes it so the other results still work.
 - **Mobile quick actions** — three round floating buttons (Call, WhatsApp, Book) stacked above the chat button on phones.
 - **FAQ** — common questions with short answers, right below the Contact section. Each question opens and closes when clicked. The text is in English and Arabic. The **FAQ** tab in the admin panel lets you add, edit, reorder or remove questions. The site builds the FAQ list from `content.json`, so empty questions do not show.
 - **English and Arabic** — a language button switches all text between English and Arabic.

@@ -505,6 +505,7 @@ textarea:focus, input:focus { outline: 2px solid rgba(168, 132, 92, 0.3); outlin
 .result-admin-top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: end; }
 .result-admin-top label { display: grid; gap: 4px; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
 .result-admin-preview { width: 96px; height: 96px; object-fit: cover; border: 1px solid var(--line); border-radius: 2px; background: #fff; }
+.result-admin-note { margin: 0; font-size: 0.74rem; line-height: 1.4; color: #a14634; }
 .faq-admin-add { margin: 0; }
 @media (max-width: 700px) {
   .faq-admin-fields { grid-template-columns: 1fr; }

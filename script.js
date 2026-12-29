@@ -426,6 +426,17 @@ const DEFAULT_RESULTS = [
 
 let resultIndex = 0;
 
+// Accept a file path from the site or a full image URL from another site.
+const resultSrc = (value) => {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^\/\//.test(raw)) return "https:" + raw;
+  if (/^www\./i.test(raw)) return "https://" + raw;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return "";
+  return raw;
+};
+
 const renderResults = () => {
   const stage = document.getElementById("resultsStage");
   const dots = document.getElementById("resultsDots");
@@ -438,7 +449,7 @@ const renderResults = () => {
   const source = CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results : DEFAULT_RESULTS;
   const items = source
     .map((item) => ({
-      src: item && typeof item.src === "string" ? item.src.trim() : "",
+      src: resultSrc(item && item.src),
       alt: pick(item && item.alt),
       caption: pick(item && item.caption),
     }))
@@ -463,6 +474,7 @@ const renderResults = () => {
     img.src = item.src;
     img.alt = item.alt;
     img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
     const caption = document.createElement("figcaption");
     caption.textContent = item.caption;
     figure.append(img, caption);
@@ -475,6 +487,20 @@ const renderResults = () => {
     dot.setAttribute("aria-label", `Show result ${index + 1}`);
     dot.setAttribute("aria-pressed", active ? "true" : "false");
     dots.append(dot);
+
+    // A broken or blocked image is removed so the slider keeps working.
+    img.addEventListener("error", () => {
+      if (!figure.isConnected) return;
+      figure.remove();
+      dot.remove();
+      const left = stage.querySelectorAll(".results-slide");
+      if (!left.length) {
+        if (block) block.hidden = true;
+        return;
+      }
+      const activeNow = Array.from(left).findIndex((slide) => slide.classList.contains("is-active"));
+      showResult(activeNow >= 0 ? activeNow : 0);
+    });
   });
 };
 
