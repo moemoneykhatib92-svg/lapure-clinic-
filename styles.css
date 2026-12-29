@@ -1937,39 +1937,35 @@ html[dir="rtl"] .chat-title { font-weight: 500; }
   .chat-launcher { padding: 13px 20px; }
 }
 
-/* ---------- Mobile quick actions: floating circles above the chat button ---------- */
+/* ---------- Quick actions: floating circles above the chat button (all screens) ---------- */
 
-.mobile-bar { display: none; }
-
-@media (max-width: 900px) {
-  .mobile-bar {
-    position: fixed;
-    right: 22px;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    z-index: 55;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .mobile-bar-btn {
-    display: grid;
-    place-items: center;
-    width: 46px;
-    height: 46px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: #fffdf9;
-    color: var(--ink);
-    box-shadow: 0 8px 22px rgba(29, 42, 35, 0.16);
-    transition: transform 0.2s var(--ease), background 0.2s var(--ease);
-  }
-  .mobile-bar-btn:active { transform: scale(0.95); }
-  .mobile-bar-btn svg { flex: none; }
-  .mobile-bar-btn--wa { background: #1f9d55; border-color: #1f9d55; color: #fff; }
-  .mobile-bar-btn--book { background: var(--green); border-color: var(--green); color: #f6f2e9; }
-  html[dir="rtl"] .mobile-bar { right: auto; left: 22px; }
+.mobile-bar {
+  position: fixed;
+  right: 22px;
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
+.mobile-bar-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fffdf9;
+  color: var(--ink);
+  box-shadow: 0 8px 22px rgba(29, 42, 35, 0.16);
+  transition: transform 0.2s var(--ease), background 0.2s var(--ease);
+}
+.mobile-bar-btn:active { transform: scale(0.95); }
+.mobile-bar-btn svg { flex: none; }
+.mobile-bar-btn--wa { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.mobile-bar-btn--book { background: var(--green); border-color: var(--green); color: #f6f2e9; }
+html[dir="rtl"] .mobile-bar { right: auto; left: 22px; }
 
 @media (max-width: 560px) {
   .mobile-bar {
