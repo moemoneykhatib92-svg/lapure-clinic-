@@ -645,13 +645,14 @@ const igTiles = Array.from(document.querySelectorAll("#social .social-tile"));
 let slideshowStarted = false;
 
 // Live social photos: the booking service checks the clinic's Instagram and
-// Facebook through the Meta Graph API and keeps the newest photos. The page
-// asks for them when it opens and then every 5 minutes while the tab is visible.
+// Facebook through the Meta Graph API every 10 minutes and keeps the newest
+// 12 photos. The page asks for that list when it opens and then once a minute
+// while the tab is visible.
 const SOCIAL_ORIGIN = /(^|\.)freebuff\.site$/i.test(location.hostname)
   ? ""
   : "https://lapure-clinic-31c711.freebuff.site";
 const SOCIAL_API = SOCIAL_ORIGIN + "/api/social";
-const SOCIAL_CHECK_MS = 5 * 60 * 1000;
+const SOCIAL_CHECK_MS = 60 * 1000;
 
 let socialSynced = [];
 let socialSeen = null;
@@ -668,7 +669,10 @@ const photoKey = (src) => {
   if (/^https?:\/\//i.test(value)) {
     try {
       const url = new URL(value);
-      return (url.hostname.replace(/^www\./i, "") + url.pathname).replace(/\/+$/, "").toLowerCase();
+      const host = url.hostname.replace(/^www\./i, "");
+      const path = url.pathname.replace(/\/+$/, "");
+      const search = url.search;
+      return (host + path + search).toLowerCase();
     } catch (error) {
       return value.toLowerCase();
     }

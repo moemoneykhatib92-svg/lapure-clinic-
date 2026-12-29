@@ -22,9 +22,10 @@ const MAX = { name: 120, phone: 40, email: 160, interest: 80, message: 1000, not
 // the Meta Graph API and keeps the newest photos in D1.
 // Secrets: SOCIAL_TOKEN (Page access token), FB_PAGE_ID, IG_USER_ID.
 const GRAPH_API = "https://graph.facebook.com/v27.0";
-const SOCIAL_CHECK_MS = 5 * 60 * 60 * 1000;
+const SOCIAL_CHECK_MS = 10 * 60 * 1000;
 const SOCIAL_KEEP_PER_PLATFORM = 30;
 const SOCIAL_SEND_PER_PLATFORM = 6;
+const SOCIAL_SEND_TOTAL = 12;
 const SOCIAL_IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "fbsbx.com"];
 const SOCIAL_PAGE_LINKS = {
   ig: "https://www.instagram.com/la.pureclinic/",
@@ -964,7 +965,7 @@ const writeSocialMeta = async (env, value) => {
     .run();
 };
 
-// Checks the clinic pages for new photos. It runs at most once per 5 hours
+// Checks the clinic pages for new photos. It runs at most once per 10 minutes
 // unless an admin asks for a check now. It keeps old rows when a check fails.
 const refreshSocial = async (env, force = false) => {
   if (!socialConfigured(env)) return { configured: false, refreshed: false, counts: {}, errors: [] };
@@ -1011,6 +1012,58 @@ const refreshSocial = async (env, force = false) => {
 
 const socialPhotoUrl = (origin, id) => `${origin}/api/social/image?id=${encodeURIComponent(id)}`;
 
+const newestFirst = (a, b) =>
+  String(b.posted_at || "").localeCompare(String(a.posted_at || "")) ||
+  String(b.synced_at || "").localeCompare(String(a.synced_at || ""));
+
+// The picture part of a photo link, without the changing sign-in part, so the
+// same picture link twice counts as one picture.
+const socialSourceKey = (value) => {
+  try {
+    const url = new URL(value);
+    return (url.hostname.toLowerCase() + url.pathname).replace(/\/+$/, "").toLowerCase();
+  } catch (error) {
+    return "";
+  }
+};
+
+// Pick the photos for the social section: 12 in total, the newest from
+// Instagram and the newest from Facebook, with 6 from each platform when both
+// have photos. The rest of the 12 comes from the newest leftovers, so a page
+// with fewer photos still gives 12 mixed photos. A photo never shows twice.
+const pickSocialPhotos = (rows) => {
+  const seenIds = new Set();
+  const seenPictures = new Set();
+  const fresh = [];
+  for (const row of rows.slice().sort(newestFirst)) {
+    if (!row || !row.id || seenIds.has(row.id)) continue;
+    seenIds.add(row.id);
+    const picture = socialSourceKey(row.source_url);
+    if (picture) {
+      if (seenPictures.has(picture)) continue;
+      seenPictures.add(picture);
+    }
+    fresh.push(row);
+  }
+
+  const byPlatform = { ig: [], fb: [] };
+  for (const row of fresh) {
+    if (byPlatform[row.platform]) byPlatform[row.platform].push(row);
+  }
+  const chosen = [];
+  const rest = [];
+  for (const platform of ["ig", "fb"]) {
+    chosen.push(...byPlatform[platform].slice(0, SOCIAL_SEND_PER_PLATFORM));
+    rest.push(...byPlatform[platform].slice(SOCIAL_SEND_PER_PLATFORM));
+  }
+  rest.sort(newestFirst);
+  for (const row of rest) {
+    if (chosen.length >= SOCIAL_SEND_TOTAL) break;
+    chosen.push(row);
+  }
+  return chosen.sort(newestFirst).slice(0, SOCIAL_SEND_TOTAL);
+};
+
 const listSocialPhotos = async (request, env, headers) => {
   try {
     await refreshSocial(env, false);
@@ -1021,17 +1074,17 @@ const listSocialPhotos = async (request, env, headers) => {
   const rows = [];
   for (const platform of ["ig", "fb"]) {
     const result = await env.DB.prepare(
-      `SELECT id, platform, link, alt, posted_at FROM social_photos
+      `SELECT id, platform, source_url, link, alt, posted_at, synced_at FROM social_photos
        WHERE platform = ? ORDER BY posted_at DESC, synced_at DESC LIMIT ?`
     )
-      .bind(platform, SOCIAL_SEND_PER_PLATFORM)
+      .bind(platform, SOCIAL_KEEP_PER_PLATFORM)
       .all();
     rows.push(...(result.results || []));
   }
-  rows.sort((a, b) => String(b.posted_at || "").localeCompare(String(a.posted_at || "")));
+  const chosen = pickSocialPhotos(rows);
 
   const origin = new URL(request.url).origin;
-  const photos = rows.map((row) => ({
+  const photos = chosen.map((row) => ({
     src: socialPhotoUrl(origin, row.id),
     platform: row.platform,
     link: row.link || "",
