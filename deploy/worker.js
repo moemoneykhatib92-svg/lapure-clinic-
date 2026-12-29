@@ -46,7 +46,7 @@ const json = (body, status = 200, headers = {}) =>
 const corsHeaders = (request) => ({
   "access-control-allow-origin": request.headers.get("origin") || "*",
   "access-control-allow-headers": "content-type, x-admin-key",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
   "access-control-max-age": "86400",
   vary: "Origin",
 });
@@ -98,6 +98,13 @@ const ensureSchema = async (env) => {
     `CREATE TABLE IF NOT EXISTS social_meta (
       key TEXT PRIMARY KEY,
       value TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS site_content (
+      id TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     )`
   ).run();
   await env.DB.prepare(
@@ -1406,9 +1413,181 @@ const adminStats = async (env, headers) => {
   return json({ weeks, totals }, 200, headers);
 };
 
+/* ---------- Content published from the admin panel ---------- */
+
+// The admin panel can publish content.json to the site database. The site then
+// serves that copy while it is newer than the content.json file in the deploy.
+// A newer deploy file (newer updatedAt) wins, so a deploy can replace live edits.
+const serveContent = async (request, env) => {
+  const asset = await env.ASSETS.fetch(request);
+  try {
+    await ensureSchema(env);
+    const row = await env.DB.prepare(`SELECT json FROM site_content WHERE id = 'main'`).first();
+    if (row && row.json) {
+      let liveAt = 0;
+      try {
+        liveAt = Date.parse((JSON.parse(row.json) || {}).updatedAt || "") || 0;
+      } catch (error) {
+        liveAt = 0;
+      }
+      let fileAt = 0;
+      try {
+        const fileData = await asset.clone().json();
+        fileAt = Date.parse((fileData && fileData.updatedAt) || "") || 0;
+      } catch (error) {
+        fileAt = 0;
+      }
+      if (liveAt > 0 && liveAt >= fileAt) {
+        return new Response(row.json, {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+          },
+        });
+      }
+    }
+  } catch (error) {
+    /* fall back to the content.json file */
+  }
+  return asset;
+};
+
+const saveContent = async (request, env, headers) => {
+  let body = "";
+  try {
+    body = await request.text();
+  } catch (error) {
+    return json({ error: "Bad request." }, 400, headers);
+  }
+  if (body.length > 2000000) return json({ error: "Content is too large." }, 413, headers);
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch (error) {
+    return json({ error: "Content is not valid JSON." }, 400, headers);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return json({ error: "Content is not valid." }, 400, headers);
+  }
+  const now = new Date().toISOString();
+  if (!data.updatedAt) data.updatedAt = now;
+  await env.DB.prepare(
+    `INSERT INTO site_content (id, json, updated_at) VALUES ('main', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`
+  )
+    .bind(JSON.stringify(data), now)
+    .run();
+  return json({ ok: true, updatedAt: data.updatedAt }, 200, headers);
+};
+
+const resetContent = async (env, headers) => {
+  await env.DB.prepare(`DELETE FROM site_content WHERE id = 'main'`).run();
+  return json({ ok: true }, 200, headers);
+};
+
+/* ---------- Picture import from another site ---------- */
+
+const IMAGE_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+
+const imageHostBlocked = (hostname) => {
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host === "::1" || host === "0.0.0.0") return true;
+  if (/^127\./.test(host) || /^10\./.test(host) || /^0\./.test(host)) return true;
+  if (/^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+  if (/\.(local|localhost|internal)$/.test(host)) return true;
+  return false;
+};
+
+const imageTarget = (value) => {
+  try {
+    const target = new URL(String(value || "").trim());
+    if (target.protocol !== "http:" && target.protocol !== "https:") return null;
+    if (imageHostBlocked(target.hostname)) return null;
+    return target;
+  } catch (error) {
+    return null;
+  }
+};
+
+// Fetch an image from any site. A page link (HTML) is accepted too: the
+// preview picture of that page is found and fetched once.
+const fetchImage = async (target, depth = 0) => {
+  try {
+    const upstream = await fetch(target.toString(), {
+      redirect: "follow",
+      headers: {
+        accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "user-agent": IMAGE_UA,
+        "accept-language": "en-US,en;q=0.9,ar;q=0.8",
+      },
+      cf: { cacheEverything: true, cacheTtl: 86400 },
+    });
+    if (!upstream.ok) return null;
+    const type = (upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const length = Number(upstream.headers.get("content-length") || 0);
+    if (type.startsWith("image/")) {
+      if (length && length > IMAGE_MAX_BYTES) return null;
+      return { type, body: await upstream.arrayBuffer() };
+    }
+    if (depth > 0) return null;
+    if (type !== "text/html" && type !== "application/xhtml+xml") return null;
+    const html = (await upstream.text()).slice(0, 400000);
+    let candidate = "";
+    const meta = /<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["'][^>]*>/i.exec(html);
+    if (meta) {
+      const content = /content\s*=\s*["']([^"']+)["']/i.exec(meta[0]);
+      if (content) candidate = content[1];
+    }
+    if (!candidate) {
+      const link = /<link[^>]+rel\s*=\s*["']image_src["'][^>]*>/i.exec(html);
+      if (link) {
+        const href = /href\s*=\s*["']([^"']+)["']/i.exec(link[0]);
+        if (href) candidate = href[1];
+      }
+    }
+    if (!candidate) return null;
+    let next;
+    try {
+      next = new URL(candidate.replace(/&amp;/g, "&"), upstream.url || target.toString());
+    } catch (error) {
+      return null;
+    }
+    const nextTarget = imageTarget(next.toString());
+    if (!nextTarget) return null;
+    if (nextTarget.hostname === target.hostname && nextTarget.pathname === target.pathname) return null;
+    return await fetchImage(nextTarget, depth + 1);
+  } catch (error) {
+    return null;
+  }
+};
+
+const proxyImage = async (request, env, headers, url) => {
+  const target = imageTarget(url.searchParams.get("url"));
+  if (!target) return json({ error: "Bad image link." }, 400, headers);
+  const image = await fetchImage(target);
+  if (!image) return json({ error: "The image could not be loaded." }, 415, headers);
+  return new Response(image.body, {
+    status: 200,
+    headers: {
+      "content-type": image.type,
+      "cache-control": "public, max-age=86400",
+      "x-content-type-options": "nosniff",
+      "access-control-allow-origin": "*",
+    },
+  });
+};
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/content.json" && request.method === "GET") {
+      return serveContent(request, env);
+    }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
     const headers = corsHeaders(request);
@@ -1439,6 +1618,10 @@ export default {
 
     if (path === "/api/social/image" && request.method === "GET") {
       return getSocialImage(request, env, headers, url);
+    }
+
+    if (path === "/api/image" && request.method === "GET") {
+      return proxyImage(request, env, headers, url);
     }
 
     if (path === "/api/bookings/visit" && request.method === "GET") {
@@ -1509,6 +1692,14 @@ export default {
 
     if (path === "/api/stats" && request.method === "GET") {
       return adminStats(env, headers);
+    }
+
+    if (path === "/api/content" && request.method === "POST") {
+      return saveContent(request, env, headers);
+    }
+
+    if (path === "/api/content" && request.method === "DELETE") {
+      return resetContent(env, headers);
     }
 
     return json({ error: "Not found" }, 404, headers);

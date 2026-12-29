@@ -437,6 +437,19 @@ const resultSrc = (value) => {
   return raw;
 };
 
+// A picture from another site loads through the site image service. The service
+// also handles links that block hotlinks, plain http links, and page links.
+const RESULT_IMAGE_ORIGIN = /(^|\.)freebuff\.site$/i.test(location.hostname)
+  ? ""
+  : "https://lapure-clinic-31c711.freebuff.site";
+
+const resultDisplay = (value) => {
+  if (/^https?:\/\//i.test(value)) {
+    return RESULT_IMAGE_ORIGIN + "/api/image?url=" + encodeURIComponent(value);
+  }
+  return value;
+};
+
 const renderResults = () => {
   const stage = document.getElementById("resultsStage");
   const dots = document.getElementById("resultsDots");
@@ -471,7 +484,8 @@ const renderResults = () => {
     const figure = document.createElement("figure");
     figure.className = "results-slide" + (active ? " is-active" : "");
     const img = document.createElement("img");
-    img.src = item.src;
+    img.src = resultDisplay(item.src);
+    img.dataset.source = item.src;
     img.alt = item.alt;
     img.loading = "lazy";
     img.referrerPolicy = "no-referrer";
@@ -488,9 +502,16 @@ const renderResults = () => {
     dot.setAttribute("aria-pressed", active ? "true" : "false");
     dots.append(dot);
 
-    // A broken or blocked image is removed so the slider keeps working.
+    // If the image service cannot fetch the picture, try the link itself once.
+    // A broken or blocked image is then removed so the slider keeps working.
     img.addEventListener("error", () => {
       if (!figure.isConnected) return;
+      const raw = img.dataset.source || "";
+      if (/^https?:\/\//i.test(raw) && img.dataset.tried !== "direct" && img.getAttribute("src") !== raw) {
+        img.dataset.tried = "direct";
+        img.src = raw;
+        return;
+      }
       figure.remove();
       dot.remove();
       const left = stage.querySelectorAll(".results-slide");

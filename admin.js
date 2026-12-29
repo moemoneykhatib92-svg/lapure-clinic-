@@ -373,6 +373,14 @@ const resultImageSrc = (value) => {
   return raw;
 };
 
+// A picture from another site loads through the site image service first
+// (it handles hotlink blocks, plain http links and page links), then direct.
+const resultPreviewSources = (srcValue) => {
+  if (!/^https?:\/\//i.test(srcValue)) return [srcValue];
+  const proxied = apiUrl("/api/image?url=" + encodeURIComponent(srcValue));
+  return proxied === srcValue ? [srcValue] : [proxied, srcValue];
+};
+
 const showResultPreview = (preview, note, value) => {
   const srcValue = resultImageSrc(value);
   preview.hidden = !srcValue;
@@ -381,15 +389,22 @@ const showResultPreview = (preview, note, value) => {
     preview.removeAttribute("src");
     return;
   }
+  const sources = resultPreviewSources(srcValue);
+  let attempt = 0;
   preview.onload = () => { if (note) note.hidden = true; };
   preview.onerror = () => {
+    attempt += 1;
+    if (attempt < sources.length) {
+      preview.src = sources[attempt];
+      return;
+    }
     preview.hidden = true;
     if (note) {
       note.textContent = "This image could not be loaded. Check the path or URL.";
       note.hidden = false;
     }
   };
-  preview.src = srcValue;
+  preview.src = sources[0];
 };
 
 const renderResultsAdmin = () => {
@@ -598,6 +613,26 @@ const save = async () => {
     localStorage.setItem("lapure-content", json);
   } catch (error) {
     /* storage may be off — the file is the real copy */
+  }
+
+  // Publish to the live site at once when the admin key is active and the
+  // site service is online. Otherwise save the content.json file below.
+  if (state.adminKey) {
+    try {
+      const response = await fetch(apiUrl("/api/content"), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+        body: json,
+      });
+      if (response.ok) {
+        state.dirty = false;
+        renderStats();
+        setStatus("Published to the live site", "good");
+        return;
+      }
+    } catch (error) {
+      /* offline or local server without the publish route — save the file */
+    }
   }
 
   if ("showSaveFilePicker" in window) {

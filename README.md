@@ -9,7 +9,7 @@ The site has English and Arabic text, an appointment request form, a live chat b
 ## Features
 
 - **Single-page site** — top bar, hero, treatments, booking form, approach, clinicians, Google reviews, contact, FAQ, and certification sections.
-- **Before & after** — a photo slider in the Treatments section with real clinic before-and-after posts. Use the arrows or dots to change the result. The **Before & after** tab in the admin panel lets you add, edit, reorder or remove results. Each result uses a file in the site (`images/…`) or a full image link from another site (`https://…`). The site builds the slider from `content.json`, so a result with no image path or link does not show. If an image cannot load, the slider removes it so the other results still work.
+- **Before & after** — a photo slider in the Treatments section with real clinic before-and-after posts. Use the arrows or dots to change the result. The **Before & after** tab in the admin panel lets you add, edit, reorder or remove results. Each result uses a file in the site (`images/…`) or an image link from another site (`https://…`, `www.…`, `//…` or plain `http://…`). A link to a web page also works: the site picks the page's main picture. Pictures from other sites load through `/api/image?url=…` in `deploy/worker.js`, which fetches the picture from the server (so hotlink blocks and plain http links still work) and falls back to the direct link in the browser. The site builds the slider from `content.json`, so a result with no image path or link does not show. If an image cannot load, the slider removes it so the other results still work.
 - **Mobile quick actions** — three round floating buttons (Call, WhatsApp, Book) stacked above the chat button on phones.
 - **FAQ** — common questions with short answers, right below the Contact section. Each question opens and closes when clicked. The text is in English and Arabic. The **FAQ** tab in the admin panel lets you add, edit, reorder or remove questions. The site builds the FAQ list from `content.json`, so empty questions do not show.
 - **English and Arabic** — a language button switches all text between English and Arabic.
@@ -25,7 +25,7 @@ The site has English and Arabic text, an appointment request form, a live chat b
   - Settings: slideshow on or off, and seconds between changes.
   - Bookings: new requests from the form. You can approve, decline, or delete each one.
   - FAQ: the questions and answers in the FAQ section. Add a question, edit it in English and Arabic, move it up or down, or remove it. Press Save and deploy to publish.
-  - Before & after: the photos in the results slider in the Treatments section. Add, edit, reorder or remove results, with the image path, caption and alt text in English and Arabic. Press Save and deploy to publish.
+  - Before & after: the photos in the results slider in the Treatments section. Add, edit, reorder or remove results, with the image path or link, caption and alt text in English and Arabic. Press Save to publish live (see below).
   - Chat: conversations from the site, with an unread badge on the Chat tab. You can delete a conversation from the chat view.
   - Bookings: each approved booking shows the reminder state — sent, patient confirmed, or patient cancelled from the reminder link.
 - **Local server** (`local-server.js`) — runs the whole site and the booking service on your computer for testing.
@@ -99,10 +99,12 @@ On the hosted site, the booking service is `deploy/worker.js`. It stores booking
 
 ## Edit text and photos
 
-1. Start the local server and open the admin panel.
+1. Start the local server and open the admin panel, or open the admin panel on the live site.
 2. Change the text, photos, or settings.
-3. Press **Save** and write the changes to `content.json`.
-4. Deploy the site to publish the new content.
+3. Press **Save**. When the panel is unlocked with the admin key and the site service is online, Save sends the content to `/api/content` and the site serves it at once from the D1 table `site_content`. HTML can be published this way and needs no deploy.
+4. If the panel cannot publish (for example, a local file or no admin key), Save writes `content.json` instead. Deploy the site to publish that copy.
+
+Live content and the `content.json` file: the site serves the newer copy by `updatedAt`. The admin sets `updatedAt` when it saves. If you edit `content.json` by hand in the repository, set `updatedAt` to a new time before deploy so the deployed file wins over older live content. `DELETE /api/content` with the admin key removes the live copy and serves the file again.
 
 ## Notes
 
