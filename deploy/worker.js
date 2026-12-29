@@ -108,6 +108,16 @@ const ensureSchema = async (env) => {
     )`
   ).run();
   await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS image_hits (
+      bucket TEXT PRIMARY KEY,
+      at INTEGER NOT NULL,
+      hits INTEGER NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS image_hits_at_idx ON image_hits (at)`
+  ).run();
+  await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS chat_threads (
       id TEXT PRIMARY KEY,
       name TEXT,
@@ -1491,6 +1501,111 @@ const resetContent = async (env, headers) => {
 const IMAGE_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+const IMAGE_HTML_READ_BYTES = 400 * 1024;
+const IMAGE_RATE_LIMIT = 60;
+const IMAGE_RATE_WINDOW_MS = 60 * 1000;
+
+// Read a response body and stop as soon as it passes the byte cap. The
+// content-length header can be missing or wrong, so the stream is the check.
+const readLimited = async (response, max) => {
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        try {
+          await reader.cancel();
+        } catch (error) {
+          /* the body is already closed */
+        }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    return null;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+};
+
+// Read only the first part of a body (up to max bytes) and cancel the rest.
+// Web pages use this: the main picture tag is near the top, and the rest of a
+// big page is not needed.
+const readPrefix = async (response, max) => {
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total < max) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } catch (error) {
+    if (!chunks.length) return null;
+  }
+  try {
+    await reader.cancel();
+  } catch (error) {
+    /* the body is already closed */
+  }
+  const bytes = new Uint8Array(Math.min(total, max));
+  let offset = 0;
+  for (const chunk of chunks) {
+    if (offset >= bytes.length) break;
+    const room = bytes.length - offset;
+    bytes.set(chunk.byteLength > room ? chunk.subarray(0, room) : chunk, offset);
+    offset += Math.min(chunk.byteLength, room);
+  }
+  return bytes;
+};
+
+// Simple fixed-window limit for the public image route: one short count per
+// visitor IP (hashed) per minute, kept in D1 so all edge copies share it.
+const imageClientId = async (request) => {
+  const ip = (request.headers.get("cf-connecting-ip") || "local").split(",")[0].trim();
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+    return Array.from(new Uint8Array(digest))
+      .slice(0, 8)
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  } catch (error) {
+    return "anon";
+  }
+};
+
+const imageAllowed = async (request, env) => {
+  try {
+    const minute = Math.floor(Date.now() / IMAGE_RATE_WINDOW_MS);
+    const bucket = `${await imageClientId(request)}:${minute}`;
+    await env.DB.prepare(`INSERT OR IGNORE INTO image_hits (bucket, at, hits) VALUES (?, ?, 0)`)
+      .bind(bucket, minute)
+      .run();
+    await env.DB.prepare(`UPDATE image_hits SET hits = hits + 1 WHERE bucket = ?`).bind(bucket).run();
+    const row = await env.DB.prepare(`SELECT hits FROM image_hits WHERE bucket = ?`).bind(bucket).first();
+    if (Math.random() < 0.02) {
+      await env.DB.prepare(`DELETE FROM image_hits WHERE at < ?`).bind(minute - 10).run();
+    }
+    return !row || Number(row.hits) <= IMAGE_RATE_LIMIT;
+  } catch (error) {
+    /* never break the image service because of the counter */
+    return true;
+  }
+};
 
 const imageHostBlocked = (hostname) => {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
@@ -1532,11 +1647,15 @@ const fetchImage = async (target, depth = 0) => {
     const length = Number(upstream.headers.get("content-length") || 0);
     if (type.startsWith("image/")) {
       if (length && length > IMAGE_MAX_BYTES) return null;
-      return { type, body: await upstream.arrayBuffer() };
+      const bytes = await readLimited(upstream, IMAGE_MAX_BYTES);
+      if (!bytes || !bytes.byteLength) return null;
+      return { type, body: bytes };
     }
     if (depth > 0) return null;
     if (type !== "text/html" && type !== "application/xhtml+xml") return null;
-    const html = (await upstream.text()).slice(0, 400000);
+    const pageBytes = await readPrefix(upstream, IMAGE_HTML_READ_BYTES);
+    if (!pageBytes || !pageBytes.byteLength) return null;
+    const html = new TextDecoder().decode(pageBytes);
     let candidate = "";
     const meta = /<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["'][^>]*>/i.exec(html);
     if (meta) {
@@ -1567,6 +1686,12 @@ const fetchImage = async (target, depth = 0) => {
 };
 
 const proxyImage = async (request, env, headers, url) => {
+  if (!(await imageAllowed(request, env))) {
+    return json({ error: "Too many picture requests. Try again in a minute." }, 429, {
+      ...headers,
+      "retry-after": "60",
+    });
+  }
   const target = imageTarget(url.searchParams.get("url"));
   if (!target) return json({ error: "Bad image link." }, 400, headers);
   const image = await fetchImage(target);
