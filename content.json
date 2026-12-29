@@ -234,6 +234,38 @@
       "en": "Menopause skin consultation",
       "ar": "استشارة بشرة ما بعد انقطاع الطمث"
     },
+    "results.eyebrow": {
+      "en": "Before &amp; after",
+      "ar": "قبل وبعد"
+    },
+    "results.title": {
+      "en": "Results from the clinic.",
+      "ar": "نتائج من العيادة."
+    },
+    "results.note": {
+      "en": "Real clinic posts. Individual results vary.",
+      "ar": "منشورات حقيقية من العيادة. تختلف النتائج من شخص لآخر."
+    },
+    "results.s1": {
+      "en": "Lip filler — before and after",
+      "ar": "فيلر الشفاه — قبل وبعد"
+    },
+    "results.s2": {
+      "en": "Frax Pro laser — acne scarring, before and after",
+      "ar": "ليزر Frax Pro — آثار حب الشباب، قبل وبعد"
+    },
+    "bar.call": {
+      "en": "Call",
+      "ar": "اتصل"
+    },
+    "bar.wa": {
+      "en": "WhatsApp",
+      "ar": "واتساب"
+    },
+    "bar.book": {
+      "en": "Book",
+      "ar": "احجز"
+    },
     "book.eyebrow": {
       "en": "Consultations",
       "ar": "الاستشارات"

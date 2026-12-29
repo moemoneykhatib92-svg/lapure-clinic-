@@ -97,6 +97,16 @@ const AR = {
   "treat.l5": "مراجعة روتين العناية الموصوف",
   "treat.l6": "استشارة بشرة ما بعد انقطاع الطمث",
 
+  "results.eyebrow": "قبل وبعد",
+  "results.title": "نتائج من العيادة.",
+  "results.note": "منشورات حقيقية من العيادة. تختلف النتائج من شخص لآخر.",
+  "results.s1": "فيلر الشفاه — قبل وبعد",
+  "results.s2": "ليزر Frax Pro — آثار حب الشباب، قبل وبعد",
+
+  "bar.call": "اتصل",
+  "bar.wa": "واتساب",
+  "bar.book": "احجز",
+
   "dev.eyebrow": "الأجهزة",
   "dev.title": "أجهزة العيادة.<br />تقنية تستحقها.",
   "dev.note": "نستخدم أجهزة طبية معتمدة فقط. هذه هي الأجهزة الموجودة في عيادتنا.",
@@ -722,6 +732,36 @@ const startSocialSlideshow = () => {
     }, 2500);
   }
 };
+
+/* ---------- Devices slideshow: one device at a time ---------- */
+
+/* ---------- Before & after slider ---------- */
+
+const resultSlides = Array.from(document.querySelectorAll("#results .results-slide"));
+const resultDots = Array.from(document.querySelectorAll("#results .device-dot"));
+let resultIndex = 0;
+
+const showResult = (index) => {
+  if (!resultSlides.length) return;
+  resultIndex = (index + resultSlides.length) % resultSlides.length;
+  resultSlides.forEach((slide, n) => slide.classList.toggle("is-active", n === resultIndex));
+  resultDots.forEach((dot, n) => {
+    const on = n === resultIndex;
+    dot.classList.toggle("is-active", on);
+    dot.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+};
+
+if (resultSlides.length) {
+  document.querySelectorAll("#results [data-results]").forEach((button) => {
+    button.addEventListener("click", () => {
+      showResult(resultIndex + (button.getAttribute("data-results") === "prev" ? -1 : 1));
+    });
+  });
+  resultDots.forEach((dot) => {
+    dot.addEventListener("click", () => showResult(Number(dot.getAttribute("data-results-dot")) || 0));
+  });
+}
 
 /* ---------- Devices slideshow: one device at a time ---------- */
 

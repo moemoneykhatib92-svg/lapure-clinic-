@@ -27,6 +27,8 @@ const GROUP_LABELS = {
   hero: "Hero",
   values: "Why patients choose us",
   treat: "Treatments",
+  results: "Before and after",
+  bar: "Mobile bar",
   dev: "Devices",
   book: "Booking and hours",
   form: "Appointment form",
