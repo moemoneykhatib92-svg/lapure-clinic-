@@ -1550,6 +1550,26 @@ const saveContent = async (request, env, headers) => {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return json({ error: "Content is not valid." }, 400, headers);
   }
+  // Copy every before/after picture that is a link from another site into the
+  // site database before storing the content. If a picture cannot be copied,
+  // do not store the content, so other visitors never get a broken picture.
+  const failed = [];
+  if (Array.isArray(data.results)) {
+    for (let index = 0; index < data.results.length; index += 1) {
+      const item = data.results[index];
+      const src = item && typeof item.src === "string" ? item.src.trim() : "";
+      if (!/^https?:\/\//i.test(src)) continue;
+      const copied = await copyResultImage(env, src);
+      if (copied.src) {
+        item.src = copied.src;
+      } else {
+        failed.push({ index: index + 1, error: copied.error || "The picture could not be loaded." });
+      }
+    }
+  }
+  if (failed.length) {
+    return json({ error: "Some result pictures could not be copied.", failed }, 422, headers);
+  }
   const now = new Date().toISOString();
   if (!data.updatedAt) data.updatedAt = now;
   await env.DB.prepare(
@@ -1644,6 +1664,33 @@ const uploadResultImage = async (request, env, headers) => {
   return json({ ok: true, id, src: `/api/result-image/${id}` }, 200, headers);
 };
 
+// Fetch a picture link and store it in the site database.
+// Returns { src, type } on success, or { error, status } on failure.
+const copyResultImage = async (env, url) => {
+  const target = imageTarget(url);
+  if (!target) return { error: "Bad image link.", status: 400 };
+  const image = await fetchImage(target, env);
+  if (!image || !image.body || !image.body.byteLength) {
+    return { error: "The picture could not be loaded.", status: 415 };
+  }
+  const bytes = resultImageBytes(image.body);
+  if (bytes.byteLength > RESULT_IMAGE_MAX_BYTES) {
+    return { error: "The picture is too large. Upload it from your computer instead.", status: 413 };
+  }
+  const type = imageSniffType(bytes) || image.type;
+  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) {
+    return { error: "The link is not a picture.", status: 415 };
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO result_images (id, content_type, bytes, size, created_at) VALUES (?, ?, ?, ?, ?)`
+  )
+    .bind(id, type, bytes, bytes.byteLength, now)
+    .run();
+  return { id, src: `/api/result-image/${id}`, type };
+};
+
 // Copy a picture from another site into the site database, so a result that
 // was added as a link shows from every network and device.
 const importResultImage = async (request, env, headers) => {
@@ -1653,28 +1700,11 @@ const importResultImage = async (request, env, headers) => {
   } catch (error) {
     return json({ error: "Bad request." }, 400, headers);
   }
-  const target = imageTarget(body && body.url);
-  if (!target) return json({ error: "Bad image link." }, 400, headers);
-  const image = await fetchImage(target, env);
-  if (!image || !image.body || !image.body.byteLength) {
-    return json({ error: "The picture could not be loaded." }, 415, headers);
+  const copied = await copyResultImage(env, body && body.url);
+  if (!copied.src) {
+    return json({ error: copied.error || "The picture could not be loaded." }, copied.status || 415, headers);
   }
-  const bytes = resultImageBytes(image.body);
-  if (bytes.byteLength > RESULT_IMAGE_MAX_BYTES) {
-    return json({ error: "The picture is too large. Upload it from your computer instead." }, 413, headers);
-  }
-  const type = imageSniffType(bytes) || image.type;
-  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) {
-    return json({ error: "The link is not a picture." }, 415, headers);
-  }
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  await env.DB.prepare(
-    `INSERT INTO result_images (id, content_type, bytes, size, created_at) VALUES (?, ?, ?, ?, ?)`
-  )
-    .bind(id, type, bytes, bytes.byteLength, now)
-    .run();
-  return json({ ok: true, id, src: `/api/result-image/${id}`, type }, 200, headers);
+  return json({ ok: true, id: copied.id, src: copied.src, type: copied.type }, 200, headers);
 };
 
 const getResultImage = async (env, headers, id) => {
@@ -1994,7 +2024,17 @@ export default {
     if (url.pathname === "/content.json" && request.method === "GET") {
       return serveContent(request, env);
     }
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) {
+      const asset = await env.ASSETS.fetch(request);
+      // Pages and files that change after a deploy must not stay cached on a
+      // phone or in an old admin tab.
+      if (/^\/(admin\.html|admin\.js|admin\.css|script\.js|styles\.css|content\.json)?$/.test(url.pathname)) {
+        const fresh = new Headers(asset.headers);
+        fresh.set("cache-control", "no-cache");
+        return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers: fresh });
+      }
+      return asset;
+    }
 
     const headers = corsHeaders(request);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
