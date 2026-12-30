@@ -132,6 +132,20 @@ const markDirty = () => {
   setStatus("Unsaved changes", "dirty");
 };
 
+// Show a clear message on screen after Save, then hide it.
+let saveToastTimer = null;
+const showSavedToast = (text) => {
+  let toast = document.getElementById("saveToast");
+  if (!toast) {
+    toast = make("div", { id: "saveToast", class: "save-toast", role: "status", "aria-live": "polite" });
+    document.body.append(toast);
+  }
+  toast.textContent = text;
+  toast.classList.add("is-visible");
+  clearTimeout(saveToastTimer);
+  saveToastTimer = setTimeout(() => toast.classList.remove("is-visible"), 4000);
+};
+
 const prettify = (token) => {
   if (TOKEN_LABELS[token]) return TOKEN_LABELS[token];
   const match = token.match(/^([a-z]+)(\d+)$/);
@@ -732,6 +746,7 @@ const save = async () => {
         state.dirty = false;
         renderStats();
         setStatus("Published to the live site", "good");
+        showSavedToast("Your changes have been saved and published.");
         return;
       }
     } catch (error) {
@@ -753,6 +768,7 @@ const save = async () => {
       state.dirty = false;
       renderStats();
       setStatus("Saved to content.json — deploy the site to publish", "good");
+      showSavedToast("Your changes have been saved.");
       return;
     } catch (error) {
       if (error && error.name === "AbortError") {
@@ -765,6 +781,7 @@ const save = async () => {
   download();
   state.dirty = false;
   renderStats();
+  showSavedToast("Your changes have been saved.");
 };
 
 /* ---------- Text edits ---------- */
