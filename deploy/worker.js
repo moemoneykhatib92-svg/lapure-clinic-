@@ -1591,6 +1591,19 @@ const resultImageType = (bytes) => {
   return "";
 };
 
+// Use the file bytes to name the image type, because some sites send a wrong
+// content-type (for example AVIF bytes named image/jpeg).
+const imageSniffType = (bytes) => {
+  if (!bytes || bytes.length < 12) return "";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return "image/gif";
+  const head = String.fromCharCode(...bytes.slice(0, 12));
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "image/webp";
+  if (head.slice(4, 8) === "ftyp" && /^avi[fs]$/.test(head.slice(8, 12))) return "image/avif";
+  return "";
+};
+
 const resultImageBytes = (value) => {
   if (!value) return new Uint8Array(0);
   if (value instanceof Uint8Array) return value;
@@ -1934,7 +1947,7 @@ const proxyImage = async (request, env, headers, url) => {
   return new Response(image.body, {
     status: 200,
     headers: {
-      "content-type": image.type,
+      "content-type": imageSniffType(image.body) || image.type,
       "cache-control": "public, max-age=86400",
       "x-content-type-options": "nosniff",
       "access-control-allow-origin": "*",
