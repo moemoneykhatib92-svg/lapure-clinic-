@@ -376,6 +376,10 @@ const resultImageSrc = (value) => {
 // A picture from another site loads through the site image service first
 // (it handles hotlink blocks, plain http links and page links), then direct.
 const resultPreviewSources = (srcValue) => {
+  if (/^\/api\//.test(srcValue)) {
+    const full = apiUrl(srcValue);
+    return full === srcValue ? [srcValue] : [full];
+  }
   if (!/^https?:\/\//i.test(srcValue)) return [srcValue];
   const proxied = apiUrl("/api/image?url=" + encodeURIComponent(srcValue));
   return proxied === srcValue ? [srcValue] : [proxied, srcValue];
@@ -440,6 +444,10 @@ const renderResultsAdmin = () => {
           preview,
           make("label", {}, [document.createTextNode("Image path, image URL or social link"), src]),
         ]),
+        make("label", { class: "result-admin-upload" }, [
+          document.createTextNode("Upload a picture from your computer (JPEG, PNG or WebP)"),
+          make("input", { type: "file", accept: "image/jpeg,image/png,image/webp", "data-result": index, "data-result-upload": "" }),
+        ]),
         note,
         make("div", { class: "faq-admin-fields" }, [
           make("label", {}, [document.createTextNode("Caption · English"), capEn]),
@@ -484,6 +492,102 @@ const onResultsInput = (event) => {
     state.data.results[index][part][lang] = field.value;
   }
   markDirty();
+};
+
+// Shrink the chosen picture in the browser, then upload it to the live site.
+// The site keeps the file in its database and returns a link for the result.
+const resultImageBlob = async (file) => {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("The picture could not be read."));
+      image.src = url;
+    });
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) throw new Error("The picture has no size.");
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    const maxSide = 1600;
+    const settings = [
+      { side: maxSide, quality: 0.85 },
+      { side: maxSide, quality: 0.72 },
+      { side: maxSide, quality: 0.6 },
+      { side: 1280, quality: 0.7 },
+      { side: 1024, quality: 0.65 },
+    ];
+    for (const setting of settings) {
+      const scale = Math.min(1, setting.side / Math.max(width, height));
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", setting.quality));
+      if (blob && blob.size <= 850 * 1024) return blob;
+    }
+    throw new Error("The picture is too large. Choose a smaller picture.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+const onResultsUpload = async (event) => {
+  const input = event.target.closest("input[data-result-upload]");
+  if (!input) return;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const index = Number(input.getAttribute("data-result"));
+  const row = input.closest(".faq-admin-row");
+  const note = row && row.querySelector(".result-admin-note");
+  const showNote = (text) => {
+    if (!note) return;
+    note.textContent = text;
+    note.hidden = !text;
+  };
+  const done = () => {
+    input.value = "";
+  };
+  if (!state.data || Number.isNaN(index) || !state.data.results[index]) {
+    done();
+    return;
+  }
+  if (!state.adminKey) {
+    showNote("Enter the admin key first, then upload the picture.");
+    done();
+    return;
+  }
+  if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+    showNote("Choose a JPEG, PNG or WebP picture.");
+    done();
+    return;
+  }
+  showNote("");
+  setStatus("Uploading picture…");
+  try {
+    const blob = await resultImageBlob(file);
+    const response = await fetch(apiUrl("/api/result-image"), {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", "x-admin-key": state.adminKey },
+      body: blob,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.src) throw new Error(result.error || `Upload failed (${response.status}).`);
+    state.data.results[index].src = result.src;
+    const srcInput = row && row.querySelector('input[data-part="src"]');
+    if (srcInput) srcInput.value = result.src;
+    const preview = row && row.querySelector(".result-admin-preview");
+    if (preview) showResultPreview(preview, note, result.src);
+    markDirty();
+    setStatus("Picture uploaded. Press Save to publish the result.", "good");
+  } catch (error) {
+    const message = error && error.message ? error.message : "Try again.";
+    showNote(`Could not upload the picture. ${message}`);
+    setStatus("Upload failed", "bad");
+  }
+  done();
 };
 
 const onResultsAction = (event) => {
@@ -2305,6 +2409,7 @@ const boot = () => {
   $("#addFaq").addEventListener("click", onAddFaq);
 
   $("#resultsAdmin").addEventListener("input", onResultsInput);
+  $("#resultsAdmin").addEventListener("change", onResultsUpload);
   $("#resultsAdmin").addEventListener("click", onResultsAction);
   $("#addResult").addEventListener("click", onAddResult);
 

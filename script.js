@@ -444,6 +444,8 @@ const RESULT_IMAGE_ORIGIN = /(^|\.)freebuff\.site$/i.test(location.hostname)
   : "https://lapure-clinic-31c711.freebuff.site";
 
 const resultDisplay = (value) => {
+  // Pictures uploaded in the admin panel live on the site itself.
+  if (/^\/api\//.test(value)) return RESULT_IMAGE_ORIGIN + value;
   if (/^https?:\/\//i.test(value)) {
     return RESULT_IMAGE_ORIGIN + "/api/image?url=" + encodeURIComponent(value);
   }

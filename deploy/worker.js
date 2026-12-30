@@ -109,6 +109,15 @@ const ensureSchema = async (env) => {
     )`
   ).run();
   await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS result_images (
+      id TEXT PRIMARY KEY,
+      content_type TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      size INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS image_hits (
       bucket TEXT PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1557,6 +1566,95 @@ const resetContent = async (env, headers) => {
   return json({ ok: true }, 200, headers);
 };
 
+/* ---------- Pictures uploaded from the admin panel ---------- */
+
+// Uploaded before/after pictures live in the site database, so the slideshow
+// does not depend on another site or a social media link.
+const RESULT_IMAGE_MAX_BYTES = 900 * 1024;
+
+const resultImageType = (bytes) => {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return "";
+};
+
+const resultImageBytes = (value) => {
+  if (!value) return new Uint8Array(0);
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if (Array.isArray(value)) return Uint8Array.from(value);
+  return new Uint8Array(0);
+};
+
+const uploadResultImage = async (request, env, headers) => {
+  const declared = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (declared !== "image/jpeg" && declared !== "image/png" && declared !== "image/webp") {
+    return json({ error: "Upload a JPEG, PNG or WebP picture." }, 415, headers);
+  }
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > RESULT_IMAGE_MAX_BYTES) {
+    return json({ error: "The picture is too large. Use a picture under 900 KB." }, 413, headers);
+  }
+  let bytes;
+  try {
+    bytes = new Uint8Array(await request.arrayBuffer());
+  } catch (error) {
+    return json({ error: "Bad request." }, 400, headers);
+  }
+  if (!bytes.byteLength) return json({ error: "The file is empty." }, 400, headers);
+  if (bytes.byteLength > RESULT_IMAGE_MAX_BYTES) {
+    return json({ error: "The picture is too large. Use a picture under 900 KB." }, 413, headers);
+  }
+  const type = resultImageType(bytes);
+  if (!type) return json({ error: "The file is not a JPEG, PNG or WebP picture." }, 415, headers);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO result_images (id, content_type, bytes, size, created_at) VALUES (?, ?, ?, ?, ?)`
+  )
+    .bind(id, type, bytes, bytes.byteLength, now)
+    .run();
+  return json({ ok: true, id, src: `/api/result-image/${id}` }, 200, headers);
+};
+
+const getResultImage = async (env, headers, id) => {
+  const cleanId = String(id || "").replace(/[^a-zA-Z0-9-]/g, "");
+  if (!cleanId) return json({ error: "Not found." }, 404, headers);
+  let row;
+  try {
+    row = await env.DB.prepare(`SELECT content_type, bytes FROM result_images WHERE id = ?`).bind(cleanId).first();
+  } catch (error) {
+    return json({ error: "Not found." }, 404, headers);
+  }
+  const bytes = resultImageBytes(row && row.bytes);
+  if (!row || !bytes.byteLength) return json({ error: "Not found." }, 404, headers);
+  const type = resultImageType(bytes) || row.content_type || "application/octet-stream";
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": type,
+      "content-length": String(bytes.byteLength),
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "access-control-allow-origin": "*",
+    },
+  });
+};
+
 /* ---------- Picture import from another site ---------- */
 
 const IMAGE_UA =
@@ -1886,6 +1984,10 @@ export default {
       return proxyImage(request, env, headers, url);
     }
 
+    if (path.startsWith("/api/result-image/") && request.method === "GET") {
+      return getResultImage(env, headers, decodeURIComponent(path.slice("/api/result-image/".length)));
+    }
+
     if (path === "/api/bookings/visit" && request.method === "GET") {
       return reminderAction(env, url);
     }
@@ -1954,6 +2056,10 @@ export default {
 
     if (path === "/api/stats" && request.method === "GET") {
       return adminStats(env, headers);
+    }
+
+    if (path === "/api/result-image" && request.method === "POST") {
+      return uploadResultImage(request, env, headers);
     }
 
     if (path === "/api/content" && request.method === "POST") {
