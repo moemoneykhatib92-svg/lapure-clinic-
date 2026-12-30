@@ -689,12 +689,32 @@ const normalise = (raw) => {
   return data;
 };
 
+// Read the newest content: the live site copy or the local content.json file,
+// whichever was saved last. So an old panel tab cannot replace newer edits.
 const load = async () => {
   setStatus("Loading content.json…");
-  try {
-    const response = await fetch("content.json", { cache: "no-store" });
+  const read = async (address) => {
+    const response = await fetch(address, { cache: "no-store" });
     if (!response.ok) throw new Error(`content.json returned ${response.status}`);
-    state.data = normalise(await response.json());
+    return response.json();
+  };
+  try {
+    let best = null;
+    try {
+      best = await read("content.json");
+    } catch (error) {
+      /* this copy may not have the file — try the live site below */
+    }
+    try {
+      const live = await read(apiUrl("/content.json"));
+      const liveAt = Date.parse((live && live.updatedAt) || "") || 0;
+      const fileAt = Date.parse((best && best.updatedAt) || "") || 0;
+      if (live && (!best || liveAt >= fileAt)) best = live;
+    } catch (error) {
+      /* the live site copy may not be reachable — use the local file */
+    }
+    if (!best) throw new Error("content.json not found");
+    state.data = normalise(best);
     state.original = clone(state.data);
     state.dirty = false;
     $("#app").hidden = false;
@@ -724,8 +744,36 @@ const download = () => {
   setStatus("Downloaded content.json — put it in the project folder", "good");
 };
 
+// Copy result pictures that are links from other sites into the site database,
+// so every visitor sees them from any network or device.
+const importResultPictures = async () => {
+  if (!state.adminKey || !state.data || !Array.isArray(state.data.results)) return;
+  let changed = false;
+  for (const item of state.data.results) {
+    const src = String(item.src || "").trim();
+    if (!/^https?:\/\//i.test(src)) continue;
+    setStatus("Copying pictures to the site…");
+    try {
+      const response = await fetch(apiUrl("/api/result-import"), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+        body: JSON.stringify({ url: src }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.src) {
+        item.src = result.src;
+        changed = true;
+      }
+    } catch (error) {
+      /* keep the original link when the picture cannot be copied */
+    }
+  }
+  if (changed) renderResultsAdmin();
+};
+
 const save = async () => {
   if (!state.data) return;
+  await importResultPictures();
   const json = serialise();
   try {
     localStorage.setItem("lapure-content", json);

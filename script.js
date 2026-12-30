@@ -1394,6 +1394,7 @@ if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
   });
 }
 
+let contentStamp = "";
 const loadContent = async () => {
   // On a hosted copy (such as GitHub Pages) the static content.json can lag
   // behind the live site. Read from the live site there so admin changes show.
@@ -1402,6 +1403,7 @@ const loadContent = async () => {
     const response = await fetch(contentUrl, { cache: "no-store" });
     if (!response.ok) throw new Error(String(response.status));
     CONTENT = await response.json();
+    contentStamp = String((CONTENT && CONTENT.updatedAt) || "");
     applyLang(lang, false);
     applyCmsImages();
   } catch (error) {
@@ -1410,6 +1412,7 @@ const loadContent = async () => {
       const response = await fetch("content.json", { cache: "no-store" });
       if (response.ok) {
         CONTENT = await response.json();
+        contentStamp = String((CONTENT && CONTENT.updatedAt) || "");
         applyLang(lang, false);
         applyCmsImages();
       }
@@ -1419,6 +1422,29 @@ const loadContent = async () => {
   }
   startSocialSlideshow();
   startSocialUpdates();
+
+  // Check for new admin saves while the page is open, so new results show
+  // on every device without a reload.
+  const refreshContent = async () => {
+    if (document.hidden || !contentStamp) return;
+    try {
+      const response = await fetch(contentUrl, { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      const stamp = String((data && data.updatedAt) || "");
+      if (!stamp || stamp === contentStamp) return;
+      contentStamp = stamp;
+      CONTENT = data;
+      applyLang(lang, false);
+      applyCmsImages();
+    } catch (error) {
+      /* keep the current content and try again next time */
+    }
+  };
+  setInterval(refreshContent, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshContent();
+  });
 };
 
 loadContent();

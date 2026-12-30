@@ -1644,6 +1644,39 @@ const uploadResultImage = async (request, env, headers) => {
   return json({ ok: true, id, src: `/api/result-image/${id}` }, 200, headers);
 };
 
+// Copy a picture from another site into the site database, so a result that
+// was added as a link shows from every network and device.
+const importResultImage = async (request, env, headers) => {
+  let body = {};
+  try {
+    body = await request.json();
+  } catch (error) {
+    return json({ error: "Bad request." }, 400, headers);
+  }
+  const target = imageTarget(body && body.url);
+  if (!target) return json({ error: "Bad image link." }, 400, headers);
+  const image = await fetchImage(target, env);
+  if (!image || !image.body || !image.body.byteLength) {
+    return json({ error: "The picture could not be loaded." }, 415, headers);
+  }
+  const bytes = resultImageBytes(image.body);
+  if (bytes.byteLength > RESULT_IMAGE_MAX_BYTES) {
+    return json({ error: "The picture is too large. Upload it from your computer instead." }, 413, headers);
+  }
+  const type = imageSniffType(bytes) || image.type;
+  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) {
+    return json({ error: "The link is not a picture." }, 415, headers);
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO result_images (id, content_type, bytes, size, created_at) VALUES (?, ?, ?, ?, ?)`
+  )
+    .bind(id, type, bytes, bytes.byteLength, now)
+    .run();
+  return json({ ok: true, id, src: `/api/result-image/${id}`, type }, 200, headers);
+};
+
 const getResultImage = async (env, headers, id) => {
   const cleanId = String(id || "").replace(/[^a-zA-Z0-9-]/g, "");
   if (!cleanId) return json({ error: "Not found." }, 404, headers);
@@ -2073,6 +2106,10 @@ export default {
 
     if (path === "/api/result-image" && request.method === "POST") {
       return uploadResultImage(request, env, headers);
+    }
+
+    if (path === "/api/result-import" && request.method === "POST") {
+      return importResultImage(request, env, headers);
     }
 
     if (path === "/api/content" && request.method === "POST") {
