@@ -400,9 +400,8 @@ const showResultPreview = (preview, note, value) => {
     }
     preview.hidden = true;
     if (note) {
-      note.textContent = "Preview unavailable. The link is still saved when you press Save.";
-      note.style.color = "#6b6255";
-      note.hidden = false;
+      note.textContent = "";
+      note.hidden = true;
     }
   };
   preview.src = sources[0];
