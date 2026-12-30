@@ -998,6 +998,7 @@ if ("IntersectionObserver" in window) {
 
 // The site form and the admin panel always use the live booking service.
 const SITE_URL = "https://lapure-clinic-31c711.freebuff.site";
+const HOSTED_ON_FREEBUFF = /(^|\.)freebuff\.site$/i.test(location.hostname);
 const BOOKINGS_API = SITE_URL + "/api/bookings";
 
 const form = document.getElementById("bookingForm");
@@ -1392,14 +1393,27 @@ if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
 }
 
 const loadContent = async () => {
+  // On a hosted copy (such as GitHub Pages) the static content.json can lag
+  // behind the live site. Read from the live site there so admin changes show.
+  const contentUrl = HOSTED_ON_FREEBUFF ? "content.json" : (SITE_URL + "/content.json");
   try {
-    const response = await fetch("content.json", { cache: "no-store" });
+    const response = await fetch(contentUrl, { cache: "no-store" });
     if (!response.ok) throw new Error(String(response.status));
     CONTENT = await response.json();
     applyLang(lang, false);
     applyCmsImages();
   } catch (error) {
     /* content.json missing — the text already in the page stays */
+    try {
+      const response = await fetch("content.json", { cache: "no-store" });
+      if (response.ok) {
+        CONTENT = await response.json();
+        applyLang(lang, false);
+        applyCmsImages();
+      }
+    } catch (fallbackError) {
+      /* leave the page text as it is */
+    }
   }
   startSocialSlideshow();
   startSocialUpdates();
