@@ -489,8 +489,10 @@ const renderResults = (useBuiltIn = false) => {
     const figure = document.createElement("figure");
     figure.className = "results-slide" + (active ? " is-active" : "");
     const img = document.createElement("img");
-    img.src = resultDisplay(item.src);
+    const displaySrc = resultDisplay(item.src);
+    img.src = displaySrc;
     img.dataset.source = item.src;
+    img.dataset.displaySrc = displaySrc;
     img.alt = item.alt;
     img.loading = active ? "eager" : "lazy";
     img.referrerPolicy = "no-referrer";
@@ -508,14 +510,19 @@ const renderResults = (useBuiltIn = false) => {
     dots.append(dot);
 
     // On phones a picture can fail to load because of a weak connection.
-    // Try once more before removing it, so a new result still shows.
+    // Retry a few times before removing it, so a new result still shows.
     img.addEventListener("error", () => {
       if (!figure.isConnected) return;
-      if (img.dataset.retried !== "1") {
-        img.dataset.retried = "1";
+      const attempt = Number(img.dataset.retried || "0");
+      if (attempt < 3) {
+        img.dataset.retried = String(attempt + 1);
+        const delay = 800 * (attempt + 1);
         setTimeout(() => {
-          if (figure.isConnected) img.src = img.src;
-        }, 1200);
+          if (!figure.isConnected) return;
+          const base = img.dataset.displaySrc || img.getAttribute("src") || "";
+          const sep = base.includes("?") ? "&" : "?";
+          img.src = base + sep + "_r=" + Date.now();
+        }, delay);
         return;
       }
       const raw = img.dataset.source || "";
@@ -1444,8 +1451,18 @@ const loadContent = async () => {
 
   // Check for new admin saves while the page is open, so new results show
   // on every device without a reload.
+  let refreshTimer = null;
+  const scheduleRefresh = (delay = 0) => {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      refreshContent();
+    }, delay);
+  };
   const refreshContent = async () => {
-    if (document.hidden || !contentStamp) return;
+    if (!contentStamp) return;
+    // Do not skip when the tab is hidden: mobile browsers can report the
+    // page as hidden for a moment when it becomes visible again.
     try {
       const response = await fetch(bustCache(contentUrl), { cache: "no-store" });
       if (!response.ok) return;
@@ -1454,22 +1471,28 @@ const loadContent = async () => {
       if (!stamp || stamp === contentStamp) return;
       contentStamp = stamp;
       CONTENT = data;
+      // Reset the active result so a removed result does not leave a blank slide.
+      resultIndex = 0;
       applyLang(lang, false);
       applyCmsImages();
     } catch (error) {
       /* keep the current content and try again next time */
     }
   };
-  setInterval(refreshContent, 15000);
-  document.addEventListener("visibilitychange", () => {
+  setInterval(() => {
     if (!document.hidden) refreshContent();
+  }, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) scheduleRefresh(300);
   });
   // Mobile browsers can restore the page from the back/forward cache, which
   // keeps the old DOM and pauses timers. Refresh when the page is shown again.
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) refreshContent();
-  });
-  window.addEventListener("focus", () => refreshContent());
+  window.addEventListener("pageshow", () => scheduleRefresh(300));
+  window.addEventListener("focus", () => scheduleRefresh(300));
+  window.addEventListener("online", () => scheduleRefresh(300));
+  // Page Lifecycle API: refresh after the page is frozen and resumed on mobile.
+  document.addEventListener("freeze", () => {});
+  document.addEventListener("resume", () => scheduleRefresh(300));
 };
 
 loadContent();

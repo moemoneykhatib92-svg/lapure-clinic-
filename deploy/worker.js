@@ -1575,7 +1575,9 @@ const saveContent = async (request, env, headers) => {
   }
   const savedResults = Array.isArray(data.results) ? data.results.map((item) => (item && typeof item.src === "string" ? item.src : "")) : undefined;
   const now = new Date().toISOString();
-  if (!data.updatedAt) data.updatedAt = now;
+  // Always use the server time for updatedAt, so the live copy is never older
+  // than the deployed file because of a slow or wrong clock on the admin device.
+  data.updatedAt = now;
   await env.DB.prepare(
     `INSERT INTO site_content (id, json, updated_at) VALUES ('main', ?, ?)
      ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`

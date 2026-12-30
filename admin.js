@@ -771,6 +771,7 @@ const save = async () => {
         // Keep the site picture paths the server returned, so a later save
         // does not copy the same pictures again.
         const result = await response.json().catch(() => ({}));
+        if (result.updatedAt) state.data.updatedAt = result.updatedAt;
         if (Array.isArray(result.results) && Array.isArray(state.data.results)) {
           let changed = false;
           result.results.forEach((src, index) => {
