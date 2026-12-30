@@ -1684,8 +1684,30 @@ const imageTarget = (value) => {
 
 // Fetch an image from any site. A page link (HTML) is accepted too: the
 // preview picture of that page is found and fetched once.
-const fetchImage = async (target, depth = 0) => {
+const fetchImage = async (target, env, depth = 0) => {
   try {
+    // Facebook photo page links do not expose their picture in the page HTML.
+    // When a Page access token is set, resolve the photo to its CDN image.
+    if (depth === 0 && target.hostname.includes("facebook.com") && target.searchParams.get("fbid")) {
+      const token = String(env && env.SOCIAL_TOKEN ? env.SOCIAL_TOKEN : "").trim();
+      if (token) {
+        const fbid = target.searchParams.get("fbid");
+        const metaResponse = await fetch(
+          `https://graph.facebook.com/v18.0/${encodeURIComponent(fbid)}?fields=images&access_token=${encodeURIComponent(token)}`,
+          { cf: { cacheEverything: true, cacheTtl: 3600 } }
+        );
+        if (metaResponse.ok) {
+          const meta = await metaResponse.json();
+          const images = Array.isArray(meta && meta.images) ? meta.images : [];
+          images.sort((a, b) => ((b && b.width ? b.width : 0) * (b && b.height ? b.height : 0)) - ((a && a.width ? a.width : 0) * (a && a.height ? a.height : 0)));
+          const source = images.length ? images[0].source : "";
+          if (source) {
+            const nextTarget = imageTarget(source);
+            if (nextTarget) return await fetchImage(nextTarget, env, depth + 1);
+          }
+        }
+      }
+    }
     const upstream = await fetch(target.toString(), {
       redirect: "follow",
       headers: {
@@ -1732,7 +1754,7 @@ const fetchImage = async (target, depth = 0) => {
     const nextTarget = imageTarget(next.toString());
     if (!nextTarget) return null;
     if (nextTarget.hostname === target.hostname && nextTarget.pathname === target.pathname) return null;
-    return await fetchImage(nextTarget, depth + 1);
+    return await fetchImage(nextTarget, env, depth + 1);
   } catch (error) {
     return null;
   }
@@ -1747,7 +1769,7 @@ const proxyImage = async (request, env, headers, url) => {
   }
   const target = imageTarget(url.searchParams.get("url"));
   if (!target) return json({ error: "Bad image link." }, 400, headers);
-  const image = await fetchImage(target);
+  const image = await fetchImage(target, env);
   if (!image) return json({ error: "The image could not be loaded." }, 415, headers);
   return new Response(image.body, {
     status: 200,
