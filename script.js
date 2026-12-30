@@ -507,10 +507,17 @@ const renderResults = (useBuiltIn = false) => {
     dot.setAttribute("aria-pressed", active ? "true" : "false");
     dots.append(dot);
 
-    // If the image service cannot fetch the picture, try the link itself once.
-    // A broken or blocked image is then removed so the slider keeps working.
+    // On phones a picture can fail to load because of a weak connection.
+    // Try once more before removing it, so a new result still shows.
     img.addEventListener("error", () => {
       if (!figure.isConnected) return;
+      if (img.dataset.retried !== "1") {
+        img.dataset.retried = "1";
+        setTimeout(() => {
+          if (figure.isConnected) img.src = img.src;
+        }, 1200);
+        return;
+      }
       const raw = img.dataset.source || "";
       if (/^https?:\/\//i.test(raw) && img.dataset.tried !== "direct" && img.getAttribute("src") !== raw) {
         img.dataset.tried = "direct";
@@ -1404,12 +1411,15 @@ if (chatWidget && chatLauncher && chatPanel && chatClose && chatForm) {
 }
 
 let contentStamp = "";
+// Add a changing query string so mobile browsers (which can ignore
+// cache: "no-store") always ask the server for the newest content.json.
+const bustCache = (url) => url + (url.includes("?") ? "&" : "?") + "_=" + Date.now();
 const loadContent = async () => {
   // On a hosted copy (such as GitHub Pages) the static content.json can lag
   // behind the live site. Read from the live site there so admin changes show.
   const contentUrl = HOSTED_ON_FREEBUFF ? "content.json" : (SITE_URL + "/content.json");
   try {
-    const response = await fetch(contentUrl, { cache: "no-store" });
+    const response = await fetch(bustCache(contentUrl), { cache: "no-store" });
     if (!response.ok) throw new Error(String(response.status));
     CONTENT = await response.json();
     contentStamp = String((CONTENT && CONTENT.updatedAt) || "");
@@ -1418,7 +1428,7 @@ const loadContent = async () => {
   } catch (error) {
     /* content.json missing — the text already in the page stays */
     try {
-      const response = await fetch("content.json", { cache: "no-store" });
+      const response = await fetch(bustCache("content.json"), { cache: "no-store" });
       if (response.ok) {
         CONTENT = await response.json();
         contentStamp = String((CONTENT && CONTENT.updatedAt) || "");
@@ -1437,7 +1447,7 @@ const loadContent = async () => {
   const refreshContent = async () => {
     if (document.hidden || !contentStamp) return;
     try {
-      const response = await fetch(contentUrl, { cache: "no-store" });
+      const response = await fetch(bustCache(contentUrl), { cache: "no-store" });
       if (!response.ok) return;
       const data = await response.json();
       const stamp = String((data && data.updatedAt) || "");
@@ -1454,6 +1464,12 @@ const loadContent = async () => {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshContent();
   });
+  // Mobile browsers can restore the page from the back/forward cache, which
+  // keeps the old DOM and pauses timers. Refresh when the page is shown again.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) refreshContent();
+  });
+  window.addEventListener("focus", () => refreshContent());
 };
 
 loadContent();

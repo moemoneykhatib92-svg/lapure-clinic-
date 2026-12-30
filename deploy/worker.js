@@ -1497,6 +1497,8 @@ const serveContent = async (request, env) => {
   const allowCors = (response) => {
     const headers = new Headers(response.headers);
     headers.set("access-control-allow-origin", "*");
+    headers.set("cache-control", "no-store");
+    headers.set("vary", "Origin");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
   try {
@@ -1523,6 +1525,7 @@ const serveContent = async (request, env) => {
             "content-type": "application/json; charset=utf-8",
             "cache-control": "no-store",
             "access-control-allow-origin": "*",
+            "vary": "Origin",
           },
         });
       }
