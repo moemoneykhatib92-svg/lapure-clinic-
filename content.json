@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-30T10:29:59.269Z",
+  "updatedAt": "2026-12-30T10:39:53.504Z",
   "settings": {
     "slideshow": true,
     "intervalMs": 60000
@@ -894,14 +894,14 @@
       }
     },
     {
-      "src": "https://www.facebook.com/photo.php?fbid=523507327269398&set=pb.100088304064057.-2207520000&type=3",
+      "src": "images/social/ig-7.jpg",
       "alt": {
-        "en": "f",
-        "ar": "g"
+        "en": "Lips with hydrated volume and a soft, full shape after lip filler at LaPure",
+        "ar": "شفاه بحجم رطب وشكل ناعم وممتلئ بعد فيلر الشفاه في LaPure"
       },
       "caption": {
-        "en": "f",
-        "ar": "g"
+        "en": "Lip filler — hydrated, balanced volume",
+        "ar": "فيلر الشفاه — حجم رطب ومتناسق"
       }
     }
   ],
