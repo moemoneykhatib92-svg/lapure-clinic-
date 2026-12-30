@@ -1561,8 +1561,13 @@ const resetContent = async (env, headers) => {
 
 const IMAGE_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+// Facebook and Instagram show their pages to search crawlers without a login.
+// The crawler address lets the image service read the main picture of a post.
+const SOCIAL_IMAGE_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+const SOCIAL_MEDIA_HOST = /(^|\.)(facebook\.com|fb\.com|fb\.me|lookaside\.fbsbx\.com|fbcdn\.net|instagram\.com|instagr\.am|cdninstagram\.com)$/i;
 const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 const IMAGE_HTML_READ_BYTES = 400 * 1024;
+const SOCIAL_HTML_READ_BYTES = 1024 * 1024;
 const IMAGE_RATE_LIMIT = 60;
 const IMAGE_RATE_WINDOW_MS = 60 * 1000;
 
@@ -1692,14 +1697,43 @@ const imageTarget = (value) => {
 
 // Fetch an image from any site. A page link (HTML) is accepted too: the
 // preview picture of that page is found and fetched once.
+const fetchOembedImage = async (target, env) => {
+  try {
+    const host = target.hostname.toLowerCase();
+    let endpoint = "";
+    if (/(^|\.)tiktok\.com$/.test(host)) {
+      endpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(target.toString())}`;
+    }
+    if (!endpoint) return null;
+    const response = await fetch(endpoint, {
+      headers: { accept: "application/json", "user-agent": IMAGE_UA },
+      cf: { cacheEverything: true, cacheTtl: 3600 },
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const thumb = data && typeof data.thumbnail_url === "string" ? data.thumbnail_url : "";
+    const nextTarget = imageTarget(thumb);
+    if (!nextTarget) return null;
+    return await fetchImage(nextTarget, env, 1);
+  } catch (error) {
+    return null;
+  }
+};
+
+// Fetch an image from any site. A page link (HTML) is accepted too: the
+// preview picture of that page is found and fetched once. Links from
+// Facebook, Instagram and TikTok are handled without a login or a token.
 const fetchImage = async (target, env, depth = 0) => {
   try {
+    const host = target.hostname.toLowerCase();
+    const isFacebook = /(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(host);
+    const socialHost = SOCIAL_MEDIA_HOST.test(host);
     // Facebook photo page links do not expose their picture in the page HTML.
     // When a Page access token is set, resolve the photo to its CDN image.
-    if (depth === 0 && target.hostname.includes("facebook.com") && target.searchParams.get("fbid")) {
+    if (depth === 0 && isFacebook && target.searchParams.get("fbid")) {
       const token = String(env && env.SOCIAL_TOKEN ? env.SOCIAL_TOKEN : "").trim();
+      const fbid = target.searchParams.get("fbid");
       if (token) {
-        const fbid = target.searchParams.get("fbid");
         const metaResponse = await fetch(
           `https://graph.facebook.com/v18.0/${encodeURIComponent(fbid)}?fields=images&access_token=${encodeURIComponent(token)}`,
           { cf: { cacheEverything: true, cacheTtl: 3600 } }
@@ -1711,16 +1745,29 @@ const fetchImage = async (target, env, depth = 0) => {
           const source = images.length ? images[0].source : "";
           if (source) {
             const nextTarget = imageTarget(source);
-            if (nextTarget) return await fetchImage(nextTarget, env, depth + 1);
+            if (nextTarget) {
+              const image = await fetchImage(nextTarget, env, depth + 1);
+              if (image) return image;
+            }
           }
         }
       }
+      // No token: the public crawler picture of the photo has the photo ID.
+      const crawler = imageTarget(`https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=${encodeURIComponent(fbid)}`);
+      if (crawler) {
+        const image = await fetchImage(crawler, env, depth + 1);
+        if (image) return image;
+      }
+    }
+    if (depth === 0) {
+      const oembed = await fetchOembedImage(target, env);
+      if (oembed) return oembed;
     }
     const upstream = await fetch(target.toString(), {
       redirect: "follow",
       headers: {
         accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "user-agent": IMAGE_UA,
+        "user-agent": socialHost ? SOCIAL_IMAGE_UA : IMAGE_UA,
         "accept-language": "en-US,en;q=0.9,ar;q=0.8",
       },
       cf: { cacheEverything: true, cacheTtl: 86400 },
@@ -1736,7 +1783,7 @@ const fetchImage = async (target, env, depth = 0) => {
     }
     if (depth > 0) return null;
     if (type !== "text/html" && type !== "application/xhtml+xml") return null;
-    const pageBytes = await readPrefix(upstream, IMAGE_HTML_READ_BYTES);
+    const pageBytes = await readPrefix(upstream, socialHost ? SOCIAL_HTML_READ_BYTES : IMAGE_HTML_READ_BYTES);
     if (!pageBytes || !pageBytes.byteLength) return null;
     const html = new TextDecoder().decode(pageBytes);
     let candidate = "";
@@ -1751,6 +1798,13 @@ const fetchImage = async (target, env, depth = 0) => {
         const href = /href\s*=\s*["']([^"']+)["']/i.exec(link[0]);
         if (href) candidate = href[1];
       }
+    }
+    // Facebook photo pages keep the picture link inside the page data, not in
+    // a picture meta tag.
+    if (!candidate && socialHost) {
+      const plain = html.replace(/\\\//g, "/");
+      const lookaside = /https:\/\/lookaside\.fbsbx\.com\/lookaside\/crawler\/media\/\?media_id=\d+/.exec(plain);
+      if (lookaside) candidate = lookaside[0];
     }
     if (!candidate) return null;
     let next;

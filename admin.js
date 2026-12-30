@@ -438,7 +438,7 @@ const renderResultsAdmin = () => {
         ]),
         make("div", { class: "result-admin-top" }, [
           preview,
-          make("label", {}, [document.createTextNode("Image path or URL"), src]),
+          make("label", {}, [document.createTextNode("Image path, image URL or social link"), src]),
         ]),
         note,
         make("div", { class: "faq-admin-fields" }, [
