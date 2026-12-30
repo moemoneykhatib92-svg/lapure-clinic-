@@ -1679,7 +1679,12 @@ const copyResultImage = async (env, url) => {
     return { error: "The picture is too large. Upload it from your computer instead.", status: 413 };
   }
   const type = imageSniffType(bytes) || image.type;
-  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) {
+  if (type === "image/avif") {
+    // Many phones cannot show AVIF pictures. Ask the clinic to upload the
+    // picture from the admin panel, which stores it as JPEG.
+    return { error: "The picture is in AVIF format, which some phones cannot show. Upload the picture from your computer instead.", status: 415 };
+  }
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) {
     return { error: "The link is not a picture.", status: 415 };
   }
   const id = crypto.randomUUID();
@@ -1941,7 +1946,7 @@ const fetchImage = async (target, env, depth = 0) => {
     const upstream = await fetch(target.toString(), {
       redirect: "follow",
       headers: {
-        accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        accept: "image/jpeg,image/png,image/webp,image/*;q=0.8,*/*;q=0.5",
         "user-agent": socialHost ? SOCIAL_IMAGE_UA : IMAGE_UA,
         "accept-language": "en-US,en;q=0.9,ar;q=0.8",
       },
