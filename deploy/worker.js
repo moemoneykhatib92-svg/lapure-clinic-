@@ -1483,6 +1483,13 @@ const adminStats = async (env, headers) => {
 // A newer deploy file (newer updatedAt) wins, so a deploy can replace live edits.
 const serveContent = async (request, env) => {
   const asset = await env.ASSETS.fetch(request);
+  // Other hosted copies of the site (such as GitHub Pages) read this file from
+  // another origin, so the response must allow cross-origin reads.
+  const allowCors = (response) => {
+    const headers = new Headers(response.headers);
+    headers.set("access-control-allow-origin", "*");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  };
   try {
     await ensureSchema(env);
     const row = await env.DB.prepare(`SELECT json FROM site_content WHERE id = 'main'`).first();
@@ -1506,6 +1513,7 @@ const serveContent = async (request, env) => {
           headers: {
             "content-type": "application/json; charset=utf-8",
             "cache-control": "no-store",
+            "access-control-allow-origin": "*",
           },
         });
       }
@@ -1513,7 +1521,7 @@ const serveContent = async (request, env) => {
   } catch (error) {
     /* fall back to the content.json file */
   }
-  return asset;
+  return allowCors(asset);
 };
 
 const saveContent = async (request, env, headers) => {

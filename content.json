@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-30T10:11:23.834Z",
+  "updatedAt": "2026-12-30T10:29:59.269Z",
   "settings": {
     "slideshow": true,
     "intervalMs": 60000
@@ -894,14 +894,14 @@
       }
     },
     {
-      "src": "https://www.facebook.com/photo.php?fbid=865516033068524&set=pb.100088304064057.-2207520000&type=3",
+      "src": "https://www.facebook.com/photo.php?fbid=523507327269398&set=pb.100088304064057.-2207520000&type=3",
       "alt": {
-        "en": "",
-        "ar": ""
+        "en": "f",
+        "ar": "g"
       },
       "caption": {
-        "en": "",
-        "ar": ""
+        "en": "f",
+        "ar": "g"
       }
     }
   ],
