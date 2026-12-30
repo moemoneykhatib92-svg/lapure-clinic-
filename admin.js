@@ -133,17 +133,19 @@ const markDirty = () => {
 };
 
 // Show a clear message on screen after Save, then hide it.
+// The error message stays longer, because the user must read it and fix the problem.
 let saveToastTimer = null;
-const showSavedToast = (text) => {
+const showSavedToast = (text, tone = "", wait = 4000) => {
   let toast = document.getElementById("saveToast");
   if (!toast) {
     toast = make("div", { id: "saveToast", class: "save-toast", role: "status", "aria-live": "polite" });
     document.body.append(toast);
   }
   toast.textContent = text;
+  toast.classList.toggle("is-error", tone === "error");
   toast.classList.add("is-visible");
   clearTimeout(saveToastTimer);
-  saveToastTimer = setTimeout(() => toast.classList.remove("is-visible"), 4000);
+  saveToastTimer = setTimeout(() => toast.classList.remove("is-visible"), wait);
 };
 
 const prettify = (token) => {
@@ -745,14 +747,17 @@ const download = () => {
 };
 
 // Copy result pictures that are links from other sites into the site database,
-// so every visitor sees them from any network or device.
+// so every visitor sees them from any network or device. Returns the list of
+// pictures that could not be copied, with the result number and the reason.
 const importResultPictures = async () => {
-  if (!state.adminKey || !state.data || !Array.isArray(state.data.results)) return;
+  const failed = [];
+  if (!state.adminKey || !state.data || !Array.isArray(state.data.results)) return failed;
   let changed = false;
-  for (const item of state.data.results) {
+  for (let index = 0; index < state.data.results.length; index += 1) {
+    const item = state.data.results[index];
     const src = String(item.src || "").trim();
     if (!/^https?:\/\//i.test(src)) continue;
-    setStatus("Copying pictures to the site…");
+    setStatus(`Copying picture ${index + 1} to the site…`);
     try {
       const response = await fetch(apiUrl("/api/result-import"), {
         method: "POST",
@@ -763,17 +768,38 @@ const importResultPictures = async () => {
       if (response.ok && result.src) {
         item.src = result.src;
         changed = true;
+      } else {
+        failed.push({
+          index: index + 1,
+          reason: (result && result.error) || `The site answered with error ${response.status}.`,
+        });
       }
     } catch (error) {
-      /* keep the original link when the picture cannot be copied */
+      failed.push({
+        index: index + 1,
+        reason: "The site could not be reached. Check your connection and try again.",
+      });
     }
   }
   if (changed) renderResultsAdmin();
+  return failed;
 };
 
 const save = async () => {
   if (!state.data) return;
-  await importResultPictures();
+  const failed = await importResultPictures();
+  if (failed.length) {
+    state.dirty = true;
+    const list = failed.map((item) => `Result ${item.index}: ${item.reason}`).join("\n");
+    const count = failed.length === 1 ? "1 picture" : `${failed.length} pictures`;
+    setStatus(`Not saved — ${count} could not be copied to the site.`, "bad");
+    showSavedToast(
+      `The changes are NOT saved.\n${list}\nFix or remove ${failed.length === 1 ? "this result" : "these results"}, then press Save again.`,
+      "error",
+      15000
+    );
+    return;
+  }
   const json = serialise();
   try {
     localStorage.setItem("lapure-content", json);

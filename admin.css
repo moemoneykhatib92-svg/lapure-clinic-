@@ -217,6 +217,7 @@ a { color: inherit; }
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .save-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.save-toast.is-error { background: #7a2e22; white-space: pre-line; text-align: left; max-width: min(560px, 92vw); line-height: 1.5; }
 .topbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Panels ---------- */
