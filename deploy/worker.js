@@ -1570,6 +1570,7 @@ const saveContent = async (request, env, headers) => {
   if (failed.length) {
     return json({ error: "Some result pictures could not be copied.", failed }, 422, headers);
   }
+  const savedResults = Array.isArray(data.results) ? data.results.map((item) => (item && typeof item.src === "string" ? item.src : "")) : undefined;
   const now = new Date().toISOString();
   if (!data.updatedAt) data.updatedAt = now;
   await env.DB.prepare(
@@ -1578,7 +1579,7 @@ const saveContent = async (request, env, headers) => {
   )
     .bind(JSON.stringify(data), now)
     .run();
-  return json({ ok: true, updatedAt: data.updatedAt }, 200, headers);
+  return json({ ok: true, updatedAt: data.updatedAt, results: savedResults }, 200, headers);
 };
 
 const resetContent = async (env, headers) => {

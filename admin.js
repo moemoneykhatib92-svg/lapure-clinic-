@@ -746,60 +746,8 @@ const download = () => {
   setStatus("Downloaded content.json — put it in the project folder", "good");
 };
 
-// Copy result pictures that are links from other sites into the site database,
-// so every visitor sees them from any network or device. Returns the list of
-// pictures that could not be copied, with the result number and the reason.
-const importResultPictures = async () => {
-  const failed = [];
-  if (!state.adminKey || !state.data || !Array.isArray(state.data.results)) return failed;
-  let changed = false;
-  for (let index = 0; index < state.data.results.length; index += 1) {
-    const item = state.data.results[index];
-    const src = String(item.src || "").trim();
-    if (!/^https?:\/\//i.test(src)) continue;
-    setStatus(`Copying picture ${index + 1} to the site…`);
-    try {
-      const response = await fetch(apiUrl("/api/result-import"), {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-        body: JSON.stringify({ url: src }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (response.ok && result.src) {
-        item.src = result.src;
-        changed = true;
-      } else {
-        failed.push({
-          index: index + 1,
-          reason: (result && result.error) || `The site answered with error ${response.status}.`,
-        });
-      }
-    } catch (error) {
-      failed.push({
-        index: index + 1,
-        reason: "The site could not be reached. Check your connection and try again.",
-      });
-    }
-  }
-  if (changed) renderResultsAdmin();
-  return failed;
-};
-
 const save = async () => {
   if (!state.data) return;
-  const failed = await importResultPictures();
-  if (failed.length) {
-    state.dirty = true;
-    const list = failed.map((item) => `Result ${item.index}: ${item.reason}`).join("\n");
-    const count = failed.length === 1 ? "1 picture" : `${failed.length} pictures`;
-    setStatus(`Not saved — ${count} could not be copied to the site.`, "bad");
-    showSavedToast(
-      `The changes are NOT saved.\n${list}\nFix or remove ${failed.length === 1 ? "this result" : "these results"}, then press Save again.`,
-      "error",
-      15000
-    );
-    return;
-  }
   const json = serialise();
   try {
     localStorage.setItem("lapure-content", json);
@@ -808,8 +756,11 @@ const save = async () => {
   }
 
   // Publish to the live site at once when the admin key is active and the
-  // site service is online. Otherwise save the content.json file below.
+  // site service is online. The server copies any result picture links into
+  // the site storage before it stores the content. Otherwise save the
+  // content.json file below.
   if (state.adminKey) {
+    setStatus("Saving and copying pictures to the site…");
     try {
       const response = await fetch(apiUrl("/api/content"), {
         method: "POST",
@@ -817,10 +768,49 @@ const save = async () => {
         body: json,
       });
       if (response.ok) {
+        // Keep the site picture paths the server returned, so a later save
+        // does not copy the same pictures again.
+        const result = await response.json().catch(() => ({}));
+        if (Array.isArray(result.results) && Array.isArray(state.data.results)) {
+          let changed = false;
+          result.results.forEach((src, index) => {
+            const item = state.data.results[index];
+            if (item && typeof src === "string" && src && item.src !== src) {
+              item.src = src;
+              changed = true;
+            }
+          });
+          if (changed) {
+            try {
+              localStorage.setItem("lapure-content", JSON.stringify(state.data));
+            } catch (error) {
+              /* storage may be off */
+            }
+            renderResultsAdmin();
+          }
+        }
         state.dirty = false;
         renderStats();
         setStatus("Published to the live site", "good");
         showSavedToast("Your changes have been saved and published.");
+        return;
+      }
+      // The server refused the content because some result pictures could not
+      // be copied. Show its list and do not say the changes are saved.
+      if (response.status === 422) {
+        const result = await response.json().catch(() => ({}));
+        const failed = Array.isArray(result.failed) ? result.failed : [];
+        state.dirty = true;
+        const list = failed
+          .map((item) => `Result ${item.index}: ${item.error || "The picture could not be loaded."}`)
+          .join("\n");
+        const count = failed.length === 1 ? "1 picture" : `${failed.length} pictures`;
+        setStatus(`Not saved — ${count} could not be copied to the site.`, "bad");
+        showSavedToast(
+          `The changes are NOT saved.\n${list}\nFix or remove ${failed.length === 1 ? "this result" : "these results"}, then press Save again.`,
+          "error",
+          15000
+        );
         return;
       }
     } catch (error) {
