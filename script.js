@@ -452,16 +452,19 @@ const resultDisplay = (value) => {
   return value;
 };
 
-const renderResults = () => {
+let resultsFallback = false;
+
+const renderResults = (useBuiltIn = false) => {
   const stage = document.getElementById("resultsStage");
   const dots = document.getElementById("resultsDots");
   if (!stage || !dots) return;
+  resultsFallback = useBuiltIn;
   const pick = (entry) => {
     if (!entry || typeof entry !== "object") return "";
     const value = lang === "ar" ? entry.ar || entry.en : entry.en || entry.ar;
     return typeof value === "string" ? value.trim() : "";
   };
-  const source = CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results : DEFAULT_RESULTS;
+  const source = !useBuiltIn && CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results : DEFAULT_RESULTS;
   const items = source
     .map((item) => ({
       src: resultSrc(item && item.src),
@@ -489,7 +492,7 @@ const renderResults = () => {
     img.src = resultDisplay(item.src);
     img.dataset.source = item.src;
     img.alt = item.alt;
-    img.loading = "lazy";
+    img.loading = active ? "eager" : "lazy";
     img.referrerPolicy = "no-referrer";
     const caption = document.createElement("figcaption");
     caption.textContent = item.caption;
@@ -518,6 +521,12 @@ const renderResults = () => {
       dot.remove();
       const left = stage.querySelectorAll(".results-slide");
       if (!left.length) {
+        // If the pictures from content.json all fail to load on this device,
+        // show the built-in clinic pictures so the section still appears.
+        if (!resultsFallback) {
+          renderResults(true);
+          return;
+        }
         if (block) block.hidden = true;
         return;
       }
