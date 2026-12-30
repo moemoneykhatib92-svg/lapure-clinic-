@@ -7,3 +7,6 @@ deploy/local-chat.json
 deploy/.admin-key
 .DS_Store
 .smtp-pass
+.social-token
+.fb-page-id
+.ig-user-id
