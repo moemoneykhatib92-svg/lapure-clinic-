@@ -1,0 +1,35 @@
+name: Sync content.json from live site
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/sync-content.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy live content.json
+        run: |
+          curl -fsS -A "Mozilla/5.0 (compatible; LaPureSync/1.0)" \
+            "https://lapure-clinic-31c711.freebuff.site/content.json?t=$(date +%s)" \
+            -o content.json
+          python3 -c "import json; d=json.load(open('content.json')); print('live updatedAt', d.get('updatedAt'), 'results', len(d.get('results', [])))"
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- content.json; then
+            echo "content.json is already in sync"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add content.json
+          git commit -m "Sync content.json with live site results"
+          git push

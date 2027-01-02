@@ -87,6 +87,14 @@ try {
   if (isOtherHostedCopy(savedApiBase)) {
     savedApiBase = "";
     localStorage.removeItem(API_STORAGE_KEY);
+  } else if (
+    savedApiBase &&
+    !isLocalAddress(savedApiBase) &&
+    !/(^|\.)freebuff\.site$/i.test(savedApiBase)
+  ) {
+    // Only the live site, a preview or a local server can accept a save.
+    savedApiBase = "";
+    localStorage.removeItem(API_STORAGE_KEY);
   }
 } catch (error) {
   savedApiBase = "";
@@ -795,20 +803,40 @@ const save = async () => {
   // content.json file below.
   if (state.adminKey) {
     setStatus("Saving and copying pictures to the site…");
+    // Try the panel's site first, then the live site. A saved test address or
+    // a dead link must not stop a result from reaching the live site.
+    const bases = [];
+    const addBase = (value) => {
+      const base = cleanBase(value);
+      if (base && /^https?:\/\//i.test(base) && !bases.includes(base)) bases.push(base);
+    };
+    addBase(state.apiBase || location.origin);
+    addBase(SITE_URL);
     let response = null;
-    let sent = false;
-    // Try twice when the connection drops, so a weak phone signal does not
-    // lose the save.
-    for (let attempt = 0; attempt < 2 && !sent; attempt += 1) {
-      try {
-        response = await fetch(apiUrl("/api/content"), {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-          body: json,
-        });
-        sent = true;
-      } catch (error) {
-        response = null;
+    let usedBase = "";
+    let lastError = "could not reach the site";
+    for (const base of bases) {
+      let result = null;
+      // Try twice when the connection drops, so a weak phone signal does not
+      // lose the save.
+      for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
+        try {
+          result = await fetch(base + "/api/content", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+            body: json,
+          });
+        } catch (error) {
+          result = null;
+        }
+      }
+      if (result) {
+        response = result;
+        usedBase = base;
+        if (result.status === 401 || result.ok || result.status === 422) break;
+        lastError = `the site returned ${result.status}`;
+      } else {
+        lastError = "could not reach the site";
       }
     }
     if (response) {
@@ -855,6 +883,12 @@ const save = async () => {
         }
           state.dirty = false;
           state.pendingPublish = false;
+          // Remember the address that worked, so the next save is one step.
+          if (usedBase && usedBase !== cleanBase(state.apiBase)) {
+            state.apiBase = usedBase;
+            const apiInput = $("#apiBase");
+            if (apiInput) apiInput.value = usedBase;
+          }
           renderStats();
           setStatus("Published to the live site", "good");
           showSavedToast("Your changes have been saved and published.");
