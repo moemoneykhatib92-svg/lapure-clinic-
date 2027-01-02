@@ -761,12 +761,23 @@ const save = async () => {
   // content.json file below.
   if (state.adminKey) {
     setStatus("Saving and copying pictures to the site…");
-    try {
-      const response = await fetch(apiUrl("/api/content"), {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
-        body: json,
-      });
+    let response = null;
+    let sent = false;
+    // Try twice when the connection drops, so a weak phone signal does not
+    // lose the save.
+    for (let attempt = 0; attempt < 2 && !sent; attempt += 1) {
+      try {
+        response = await fetch(apiUrl("/api/content"), {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-admin-key": state.adminKey },
+          body: json,
+        });
+        sent = true;
+      } catch (error) {
+        response = null;
+      }
+    }
+    if (response) {
       if (response.ok) {
         // Keep the site picture paths the server returned, so a later save
         // does not copy the same pictures again.
@@ -790,33 +801,52 @@ const save = async () => {
             renderResultsAdmin();
           }
         }
-        state.dirty = false;
-        renderStats();
-        setStatus("Published to the live site", "good");
-        showSavedToast("Your changes have been saved and published.");
-        return;
-      }
-      // The server refused the content because some result pictures could not
-      // be copied. Show its list and do not say the changes are saved.
-      if (response.status === 422) {
-        const result = await response.json().catch(() => ({}));
-        const failed = Array.isArray(result.failed) ? result.failed : [];
-        state.dirty = true;
-        const list = failed
-          .map((item) => `Result ${item.index}: ${item.error || "The picture could not be loaded."}`)
-          .join("\n");
-        const count = failed.length === 1 ? "1 picture" : `${failed.length} pictures`;
-        setStatus(`Not saved — ${count} could not be copied to the site.`, "bad");
-        showSavedToast(
-          `The changes are NOT saved.\n${list}\nFix or remove ${failed.length === 1 ? "this result" : "these results"}, then press Save again.`,
-          "error",
-          15000
-        );
-        return;
-      }
-    } catch (error) {
-      /* offline or local server without the publish route — save the file */
+          state.dirty = false;
+          renderStats();
+          setStatus("Published to the live site", "good");
+          showSavedToast("Your changes have been saved and published.");
+          return;
+        }
+        // The server refused the content because some result pictures could not
+        // be copied. Show its list and do not say the changes are saved.
+        if (response.status === 422) {
+          const result = await response.json().catch(() => ({}));
+          const failed = Array.isArray(result.failed) ? result.failed : [];
+          state.dirty = true;
+          const list = failed
+            .map((item) => `Result ${item.index}: ${item.error || "The picture could not be loaded."}`)
+            .join("\n");
+          const count = failed.length === 1 ? "1 picture" : `${failed.length} pictures`;
+          setStatus(`Not saved — ${count} could not be copied to the site.`, "bad");
+          showSavedToast(
+            `The changes are NOT saved.\n${list}\nFix or remove ${failed.length === 1 ? "this result" : "these results"}, then press Save again.`,
+            "error",
+            15000
+          );
+          return;
+        }
     }
+    // The panel has the admin key, but the save did not reach the site. Do not
+    // save a local file here: visitors would never see the change. Show the
+    // real reason instead, and keep the changes unsaved.
+    state.dirty = true;
+    if (response) {
+      const result = await response.json().catch(() => ({}));
+      setStatus(`Not saved — the site returned ${response.status}.`, "bad");
+      showSavedToast(
+        `The changes are NOT saved.\n${result.error || `The site returned ${response.status}.`}\nPress Save again. If it still fails, tell Freebuff this message.`,
+        "error",
+        15000
+      );
+    } else {
+      setStatus("Not saved — could not reach the site.", "bad");
+      showSavedToast(
+        "The changes are NOT saved.\nCould not reach the site. Check your internet connection, then press Save again.",
+        "error",
+        15000
+      );
+    }
+    return;
   }
 
   if ("showSaveFilePicker" in window) {
@@ -832,8 +862,8 @@ const save = async () => {
       await writable.close();
       state.dirty = false;
       renderStats();
-      setStatus("Saved to content.json — deploy the site to publish", "good");
-      showSavedToast("Your changes have been saved.");
+      setStatus("Saved to content.json only — NOT on the live site yet", "bad");
+      showSavedToast("Saved to a file only. This is NOT on the live site yet.");
       return;
     } catch (error) {
       if (error && error.name === "AbortError") {
@@ -846,7 +876,8 @@ const save = async () => {
   download();
   state.dirty = false;
   renderStats();
-  showSavedToast("Your changes have been saved.");
+  setStatus("Downloaded content.json only — NOT on the live site yet", "bad");
+  showSavedToast("Downloaded a file only. This is NOT on the live site yet.");
 };
 
 /* ---------- Text edits ---------- */
