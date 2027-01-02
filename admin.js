@@ -726,44 +726,18 @@ const load = async () => {
     }
     if (!best) throw new Error("content.json not found");
     state.data = normalise(best);
-    // Recover results that were saved in this browser but never reached the
-    // site (for example a save made before the panel could publish).
-    let recovered = 0;
+    // The live site copy is the only list of results. Remove any old browser
+    // backup, so the phone and the computer always show the same results.
     try {
-      const local = JSON.parse(localStorage.getItem("lapure-content") || "null");
-      if (local && Array.isArray(local.results)) {
-        const keyOf = (item) =>
-          JSON.stringify([
-            String((item && item.src) || ""),
-            String((item && item.caption && item.caption.en) || ""),
-            String((item && item.caption && item.caption.ar) || ""),
-          ]);
-        const have = new Set(state.data.results.map(keyOf));
-        normalise(local).results.forEach((item) => {
-          const key = keyOf(item);
-          const empty = !item.src && !item.caption.en && !item.caption.ar;
-          if (empty || have.has(key)) return;
-          state.data.results.push(item);
-          have.add(key);
-          recovered += 1;
-        });
-      }
+      localStorage.removeItem("lapure-content");
     } catch (error) {
-      /* local backup may be off or bad — ignore it */
+      /* storage may be off */
     }
     state.original = clone(state.data);
     state.dirty = false;
     $("#app").hidden = false;
     renderAll();
-    if (recovered) {
-      state.dirty = true;
-      renderStats();
-      const word = recovered === 1 ? "result" : "results";
-      const it = recovered === 1 ? "it" : "them";
-      setStatus(`This browser has ${recovered} unsaved ${word}. Press Save to publish ${it}.`, "dirty");
-    } else {
-      setStatus("Loaded content.json", "good");
-    }
+    setStatus("Loaded content.json", "good");
   } catch (error) {
     $("#app").hidden = false;
     setStatus(`Could not read content.json (${error.message}). Open this panel from a local web server.`, "bad");
