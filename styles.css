@@ -1144,8 +1144,20 @@ p:last-child { margin-bottom: 0; }
   color: var(--ink-soft);
 }
 .results-slider { max-width: 860px; margin: 0 auto; }
-.results-slide { display: none; margin: 0; }
-.results-slide.is-active { display: block; }
+/* Slides are stacked in one grid cell, not display:none. Phones load the
+   pictures of every slide when the section comes into view. */
+.results-stage { display: grid; }
+.results-slide {
+  grid-area: 1 / 1;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease);
+}
+.results-slide.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
 .results-slide img {
   width: 100%;
   aspect-ratio: 1 / 1;

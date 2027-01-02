@@ -488,6 +488,7 @@ const renderResults = (useBuiltIn = false) => {
     const active = index === resultIndex;
     const figure = document.createElement("figure");
     figure.className = "results-slide" + (active ? " is-active" : "");
+    figure.setAttribute("aria-hidden", active ? "false" : "true");
     const img = document.createElement("img");
     const displaySrc = resultDisplay(item.src);
     img.src = displaySrc;
@@ -886,8 +887,9 @@ const startSocialSlideshow = () => {
 
 /* ---------- Before & after slider ---------- */
 
-// A slide that is display:none does not load a lazy picture. Load a result
-// picture as soon as its slide is shown, so every result appears on phones.
+// A result picture can stay unloaded on some phones until its slide is shown.
+// Load the picture now and give it a new address once, so the phone really
+// asks the server for it (setting the same address again does nothing).
 const loadResultSlide = (slide) => {
   if (!slide) return;
   const img = slide.querySelector("img");
@@ -898,7 +900,8 @@ const loadResultSlide = (slide) => {
   if (img.dataset.loadAsked === wanted) return;
   img.dataset.loadAsked = wanted;
   img.loading = "eager";
-  img.src = wanted;
+  const sep = wanted.includes("?") ? "&" : "?";
+  img.src = wanted + sep + "_l=" + Date.now();
 };
 
 const showResult = (index) => {
@@ -906,7 +909,11 @@ const showResult = (index) => {
   const dots = Array.from(document.querySelectorAll("#results .device-dot"));
   if (!slides.length) return;
   resultIndex = (index + slides.length) % slides.length;
-  slides.forEach((slide, n) => slide.classList.toggle("is-active", n === resultIndex));
+  slides.forEach((slide, n) => {
+    const on = n === resultIndex;
+    slide.classList.toggle("is-active", on);
+    slide.setAttribute("aria-hidden", on ? "false" : "true");
+  });
   loadResultSlide(slides[resultIndex]);
   loadResultSlide(slides[(resultIndex + 1) % slides.length]);
   dots.forEach((dot, n) => {
