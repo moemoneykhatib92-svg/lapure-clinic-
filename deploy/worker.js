@@ -118,6 +118,15 @@ const ensureSchema = async (env) => {
     )`
   ).run();
   await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS save_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL,
+      status INTEGER NOT NULL,
+      key_ok INTEGER NOT NULL,
+      note TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS image_hits (
       bucket TEXT PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1536,22 +1545,51 @@ const serveContent = async (request, env) => {
   return allowCors(asset);
 };
 
+// Small log of every save attempt, so a save that never shows on the site
+// can be traced from the server side. Keeps the newest 100 rows only.
+const logSaveAttempt = async (env, status, keyOk, note) => {
+  try {
+    const now = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO save_log (at, status, key_ok, note) VALUES (?, ?, ?, ?)`)
+      .bind(now, status, keyOk ? 1 : 0, String(note || "").slice(0, 300))
+      .run();
+    await env.DB.prepare(
+      `DELETE FROM save_log WHERE id NOT IN (SELECT id FROM save_log ORDER BY id DESC LIMIT 100)`
+    ).run();
+  } catch (error) {
+    /* logging must never stop a save */
+  }
+};
+
+const listSaveLog = async (env, headers) => {
+  try {
+    const rows = await env.DB.prepare(`SELECT at, status, key_ok, note FROM save_log ORDER BY id DESC LIMIT 50`).all();
+    return json({ entries: (rows && rows.results) || [] }, 200, headers);
+  } catch (error) {
+    return json({ error: "Could not read the save log." }, 500, headers);
+  }
+};
+
 const saveContent = async (request, env, headers) => {
+  const finish = async (payload, status, note = "") => {
+    await logSaveAttempt(env, status, true, note);
+    return json(payload, status, headers);
+  };
   let body = "";
   try {
     body = await request.text();
   } catch (error) {
-    return json({ error: "Bad request." }, 400, headers);
+    return finish({ error: "Bad request." }, 400, "body read failed");
   }
-  if (body.length > 2000000) return json({ error: "Content is too large." }, 413, headers);
+  if (body.length > 2000000) return finish({ error: "Content is too large." }, 413, "too large");
   let data;
   try {
     data = JSON.parse(body);
   } catch (error) {
-    return json({ error: "Content is not valid JSON." }, 400, headers);
+    return finish({ error: "Content is not valid JSON." }, 400, "bad json");
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return json({ error: "Content is not valid." }, 400, headers);
+    return finish({ error: "Content is not valid." }, 400, "not an object");
   }
   // Copy every before/after picture that is a link from another site into the
   // site database before storing the content. If a picture cannot be copied,
@@ -1571,7 +1609,8 @@ const saveContent = async (request, env, headers) => {
     }
   }
   if (failed.length) {
-    return json({ error: "Some result pictures could not be copied.", failed }, 422, headers);
+    const note = failed.map((item) => `result ${item.index}: ${item.error || "copy failed"}`).join("; ");
+    return finish({ error: "Some result pictures could not be copied.", failed }, 422, note);
   }
   const savedResults = Array.isArray(data.results) ? data.results.map((item) => (item && typeof item.src === "string" ? item.src : "")) : undefined;
   const now = new Date().toISOString();
@@ -1584,7 +1623,7 @@ const saveContent = async (request, env, headers) => {
   )
     .bind(JSON.stringify(data), now)
     .run();
-  return json({ ok: true, updatedAt: data.updatedAt, results: savedResults }, 200, headers);
+  return finish({ ok: true, updatedAt: data.updatedAt, results: savedResults }, 200, `saved, ${Array.isArray(data.results) ? data.results.length : 0} results`);
 };
 
 const resetContent = async (env, headers) => {
@@ -2097,7 +2136,16 @@ export default {
       return chatMessagesVisitor(env, headers, url);
     }
 
-    if (!admin) return json({ error: "Wrong admin key." }, 401, headers);
+    if (!admin) {
+      if (path === "/api/content" && request.method === "POST") {
+        await logSaveAttempt(env, 401, false, "wrong admin key");
+      }
+      return json({ error: "Wrong admin key." }, 401, headers);
+    }
+
+    if (path === "/api/save-log" && request.method === "GET") {
+      return listSaveLog(env, headers);
+    }
 
     if (path === "/api/bookings" && request.method === "GET") {
       return listBookings(env, headers);
