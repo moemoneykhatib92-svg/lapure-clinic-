@@ -127,6 +127,14 @@ const ensureSchema = async (env) => {
     )`
   ).run();
   await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS diag_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL,
+      ua TEXT,
+      note TEXT
+    )`
+  ).run();
+  await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS image_hits (
       bucket TEXT PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1570,6 +1578,41 @@ const listSaveLog = async (env, headers) => {
   }
 };
 
+// Small report log from the page, so a phone that does not show the results
+// can tell the server what failed. Keeps the newest 300 rows only.
+const logDiag = async (request, env, headers) => {
+  try {
+    await ensureSchema(env);
+    let note = "";
+    try {
+      note = await request.text();
+    } catch (error) {
+      note = "";
+    }
+    note = String(note || "").slice(0, 1500);
+    const ua = String(request.headers.get("user-agent") || "").slice(0, 400);
+    await env.DB.prepare(`INSERT INTO diag_log (at, ua, note) VALUES (?, ?, ?)`)
+      .bind(new Date().toISOString(), ua, note)
+      .run();
+    await env.DB.prepare(
+      `DELETE FROM diag_log WHERE id NOT IN (SELECT id FROM diag_log ORDER BY id DESC LIMIT 300)`
+    ).run();
+    return json({ ok: true }, 200, headers);
+  } catch (error) {
+    return json({ error: "Could not write the report." }, 500, headers);
+  }
+};
+
+const listDiag = async (env, headers) => {
+  try {
+    await ensureSchema(env);
+    const rows = await env.DB.prepare(`SELECT at, ua, note FROM diag_log ORDER BY id DESC LIMIT 60`).all();
+    return json({ entries: (rows && rows.results) || [] }, 200, headers);
+  } catch (error) {
+    return json({ error: "Could not read the report log." }, 500, headers);
+  }
+};
+
 const saveContent = async (request, env, headers) => {
   const finish = async (payload, status, note = "") => {
     await logSaveAttempt(env, status, true, note);
@@ -2116,6 +2159,10 @@ export default {
       return getSocialImage(request, env, headers, url);
     }
 
+    if (path === "/api/diag" && request.method === "POST") {
+      return logDiag(request, env, headers);
+    }
+
     if (path === "/api/image" && request.method === "GET") {
       return proxyImage(request, env, headers, url);
     }
@@ -2145,6 +2192,10 @@ export default {
 
     if (path === "/api/save-log" && request.method === "GET") {
       return listSaveLog(env, headers);
+    }
+
+    if (path === "/api/diag-log" && request.method === "GET") {
+      return listDiag(env, headers);
     }
 
     if (path === "/api/bookings" && request.method === "GET") {

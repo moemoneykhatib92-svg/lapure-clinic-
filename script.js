@@ -465,6 +465,39 @@ const resultDisplay = (value) => {
 
 let resultsFallback = false;
 
+// Report what the results section does on this device, so a phone that shows
+// no results can tell the server where it failed.
+const DIAG_API = "https://lapure-clinic-31c711.freebuff.site/api/diag";
+const reportDiag = (kind, data) => {
+  try {
+    const script = document.querySelector('script[src*="script.js"]');
+    const payload = JSON.stringify(
+      Object.assign(
+        {
+          kind,
+          href: location.href,
+          ua: navigator.userAgent,
+          script: script ? script.getAttribute("src") : "",
+        },
+        data || {}
+      )
+    );
+    fetch(DIAG_API, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  } catch (error) {
+    /* reporting must never break the page */
+  }
+};
+const resultFailures = [];
+let diagStateSent = false;
+reportDiag("boot", {
+  slidesAtStart: document.querySelectorAll("#results .results-slide").length,
+});
+
 const renderResults = (useBuiltIn = false) => {
   const stage = document.getElementById("resultsStage");
   const dots = document.getElementById("resultsDots");
@@ -538,6 +571,16 @@ const renderResults = (useBuiltIn = false) => {
         return;
       }
       const raw = img.dataset.source || "";
+      const failure = { src: raw, tries: attempt };
+      resultFailures.push(failure);
+      fetch(raw, { cache: "no-store" })
+        .then((res) => {
+          failure.status = res.status;
+          failure.type = res.headers.get("content-type") || "";
+        })
+        .catch((err) => {
+          failure.net = String((err && err.message) || err);
+        });
       // On another site the local copy may not be there yet. Try the live
       // site picture before giving up on this result.
       if (/^\/api\//.test(raw) && RESULT_IMAGE_ORIGIN && img.dataset.tried !== "live" && !/^https?:\/\//i.test(img.getAttribute("src") || "")) {
@@ -558,6 +601,13 @@ const renderResults = (useBuiltIn = false) => {
         // If the pictures from content.json all fail to load on this device,
         // show the built-in clinic pictures so the section still appears.
         if (!resultsFallback) {
+          const report = {
+            contentLoaded: Boolean(CONTENT),
+            contentResults: CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results.length : -1,
+            stamp: contentStamp,
+            failures: resultFailures.slice(0, 12),
+          };
+          setTimeout(() => reportDiag("results-fallback", report), 1200);
           renderResults(true);
           return;
         }
@@ -568,6 +618,24 @@ const renderResults = (useBuiltIn = false) => {
       showResult(activeNow >= 0 ? activeNow : 0);
     });
   });
+
+  if (!useBuiltIn && CONTENT && !diagStateSent) {
+    diagStateSent = true;
+    setTimeout(() => {
+      const slides = Array.from(stage.querySelectorAll(".results-slide"));
+      const active = stage.querySelector(".results-slide.is-active img");
+      reportDiag("results-state", {
+        slides: slides.length,
+        loaded: slides.filter((s) => {
+          const i = s.querySelector("img");
+          return i && i.complete && i.naturalWidth > 0;
+        }).length,
+        activeSrc: active ? active.getAttribute("src") : "",
+        activeLoaded: Boolean(active && active.complete && active.naturalWidth > 0),
+        failures: resultFailures.slice(0, 6),
+      });
+    }, 3000);
+  }
 };
 
 const WA_NUMBER = "962775060100";
@@ -1473,10 +1541,15 @@ const loadContent = async () => {
     if (!response.ok) throw new Error(String(response.status));
     CONTENT = await response.json();
     contentStamp = String((CONTENT && CONTENT.updatedAt) || "");
+    reportDiag("content-ok", {
+      stamp: contentStamp,
+      results: CONTENT && Array.isArray(CONTENT.results) ? CONTENT.results.length : -1,
+    });
     applyLang(lang, false);
     applyCmsImages();
   } catch (error) {
     /* content.json missing — the text already in the page stays */
+    reportDiag("content-fail", { url: contentUrl, error: String((error && error.message) || error) });
     try {
       const response = await fetch(bustCache("content.json"), { cache: "no-store" });
       if (response.ok) {
