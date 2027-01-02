@@ -886,12 +886,29 @@ const startSocialSlideshow = () => {
 
 /* ---------- Before & after slider ---------- */
 
+// A slide that is display:none does not load a lazy picture. Load a result
+// picture as soon as its slide is shown, so every result appears on phones.
+const loadResultSlide = (slide) => {
+  if (!slide) return;
+  const img = slide.querySelector("img");
+  if (!img) return;
+  const wanted = img.dataset.displaySrc || img.getAttribute("src") || "";
+  if (!wanted) return;
+  if (img.complete && img.naturalWidth > 0) return;
+  if (img.dataset.loadAsked === wanted) return;
+  img.dataset.loadAsked = wanted;
+  img.loading = "eager";
+  img.src = wanted;
+};
+
 const showResult = (index) => {
   const slides = Array.from(document.querySelectorAll("#results .results-slide"));
   const dots = Array.from(document.querySelectorAll("#results .device-dot"));
   if (!slides.length) return;
   resultIndex = (index + slides.length) % slides.length;
   slides.forEach((slide, n) => slide.classList.toggle("is-active", n === resultIndex));
+  loadResultSlide(slides[resultIndex]);
+  loadResultSlide(slides[(resultIndex + 1) % slides.length]);
   dots.forEach((dot, n) => {
     const on = n === resultIndex;
     dot.classList.toggle("is-active", on);
