@@ -96,6 +96,7 @@ const state = {
   data: null,
   original: null,
   dirty: false,
+  pendingPublish: false,
   fileHandle: null,
   adminKey: "",
   // Bookings come from the live site by default, even when the panel is opened locally.
@@ -717,11 +718,44 @@ const load = async () => {
     }
     if (!best) throw new Error("content.json not found");
     state.data = normalise(best);
+    // Recover results that were saved in this browser but never reached the
+    // site (for example a save made before the panel could publish).
+    let recovered = 0;
+    try {
+      const local = JSON.parse(localStorage.getItem("lapure-content") || "null");
+      if (local && Array.isArray(local.results)) {
+        const keyOf = (item) =>
+          JSON.stringify([
+            String((item && item.src) || ""),
+            String((item && item.caption && item.caption.en) || ""),
+            String((item && item.caption && item.caption.ar) || ""),
+          ]);
+        const have = new Set(state.data.results.map(keyOf));
+        normalise(local).results.forEach((item) => {
+          const key = keyOf(item);
+          const empty = !item.src && !item.caption.en && !item.caption.ar;
+          if (empty || have.has(key)) return;
+          state.data.results.push(item);
+          have.add(key);
+          recovered += 1;
+        });
+      }
+    } catch (error) {
+      /* local backup may be off or bad — ignore it */
+    }
     state.original = clone(state.data);
     state.dirty = false;
     $("#app").hidden = false;
     renderAll();
-    setStatus("Loaded content.json", "good");
+    if (recovered) {
+      state.dirty = true;
+      renderStats();
+      const word = recovered === 1 ? "result" : "results";
+      const it = recovered === 1 ? "it" : "them";
+      setStatus(`This browser has ${recovered} unsaved ${word}. Press Save to publish ${it}.`, "dirty");
+    } else {
+      setStatus("Loaded content.json", "good");
+    }
   } catch (error) {
     $("#app").hidden = false;
     setStatus(`Could not read content.json (${error.message}). Open this panel from a local web server.`, "bad");
@@ -778,6 +812,24 @@ const save = async () => {
       }
     }
     if (response) {
+      if (response.status === 401) {
+        state.dirty = true;
+        state.pendingPublish = false;
+        state.adminKey = "";
+        try {
+          sessionStorage.removeItem("lapure-admin");
+          sessionStorage.removeItem("lapure-admin-key");
+        } catch (error) {
+          /* storage may be off */
+        }
+        setStatus("Not saved — the admin key is wrong or expired.", "bad");
+        showSavedToast(
+          "The changes are NOT saved. The admin key is wrong or expired.\nReload the page, enter the admin key again, then press Save.",
+          "error",
+          15000
+        );
+        return;
+      }
       if (response.ok) {
         // Keep the site picture paths the server returned, so a later save
         // does not copy the same pictures again.
@@ -802,6 +854,7 @@ const save = async () => {
           }
         }
           state.dirty = false;
+          state.pendingPublish = false;
           renderStats();
           setStatus("Published to the live site", "good");
           showSavedToast("Your changes have been saved and published.");
@@ -839,6 +892,7 @@ const save = async () => {
         15000
       );
     } else {
+      state.pendingPublish = true;
       setStatus("Not saved — could not reach the site.", "bad");
       showSavedToast(
         "The changes are NOT saved.\nCould not reach the site. Check your internet connection, then press Save again.",
@@ -2436,7 +2490,7 @@ const showPanel = (name) => {
 
 /* ---------- Boot ---------- */
 
-const boot = () => {
+const boot = async () => {
   $("#lockApiBase").value = state.apiBase;
   $("#lockForm").addEventListener("submit", onUnlock);
 
@@ -2544,8 +2598,37 @@ const boot = () => {
   } catch (error) {
     open = false;
   }
-  if (open) unlock();
-  else $("#adminKey").focus();
+  if (!open) {
+    $("#adminKey").focus();
+    return;
+  }
+  // Check the stored key before opening the panel. An old or wrong key must
+  // not let the panel look open and then fail on Save.
+  try {
+    const check = await fetch(apiUrl("/api/bookings"), {
+      headers: { "x-admin-key": state.adminKey },
+      cache: "no-store",
+    });
+    if (check.status === 401) throw new Error("Wrong admin key.");
+    state.pendingPublish = false;
+    unlock();
+  } catch (error) {
+    state.adminKey = "";
+    try {
+      sessionStorage.removeItem("lapure-admin");
+      sessionStorage.removeItem("lapure-admin-key");
+    } catch (storageError) {
+      /* storage may be off */
+    }
+    $("#app").hidden = true;
+    $("#lock").hidden = false;
+    $("#lockError").textContent = "Enter the admin key again to open the panel.";
+    $("#adminKey").focus();
+  }
+  // When the connection comes back, send a save that failed on the network.
+  window.addEventListener("online", () => {
+    if (state.pendingPublish && state.adminKey && state.data) save();
+  });
 };
 
 boot();
