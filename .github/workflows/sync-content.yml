@@ -22,14 +22,48 @@ jobs:
             "https://lapure-clinic-31c711.freebuff.site/content.json?t=$(date +%s)" \
             -o content.json
           python3 -c "import json; d=json.load(open('content.json')); print('live updatedAt', d.get('updatedAt'), 'results', len(d.get('results', [])))"
+      - name: Copy result pictures
+        run: |
+          mkdir -p images/results
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          live = "https://lapure-clinic-31c711.freebuff.site"
+          data = json.load(open("content.json"))
+          for item in data.get("results", []):
+              src = str(item.get("src") or "")
+              if not src.startswith("/api/result-image/"):
+                  continue
+              name = src.rsplit("/", 1)[-1]
+              if not name or not all(c.isalnum() or c == "-" for c in name):
+                  continue
+              path = "images/results/%s.jpg" % name
+              if os.path.exists(path) and os.path.getsize(path) > 0:
+                  continue
+              req = urllib.request.Request(
+                  live + src,
+                  headers={"User-Agent": "Mozilla/5.0 (compatible; LaPureSync/1.0)"},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      data_bytes = response.read()
+                  if not data_bytes:
+                      print("empty picture:", name)
+                      continue
+                  with open(path, "wb") as handle:
+                      handle.write(data_bytes)
+                  print("saved", path, len(data_bytes))
+              except Exception as error:
+                  print("could not copy", name, error)
+          PY
       - name: Commit if changed
         run: |
-          if git diff --quiet -- content.json; then
-            echo "content.json is already in sync"
+          if git diff --quiet -- content.json images/results; then
+            echo "content.json and result pictures are already in sync"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add content.json
-          git commit -m "Sync content.json with live site results"
+          git add content.json images/results
+          git commit -m "Sync content.json and result pictures with live site"
           git push

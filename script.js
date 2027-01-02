@@ -443,9 +443,20 @@ const RESULT_IMAGE_ORIGIN = /(^|\.)freebuff\.site$/i.test(location.hostname)
   ? ""
   : "https://lapure-clinic-31c711.freebuff.site";
 
+// On GitHub Pages the site keeps its own copy of each result picture in
+// images/results/. That copy loads from the same site, so results show even
+// when the live site is slow or blocked on this network.
+const resultLocal = (value) => {
+  const match = /^\/api\/result-image\/([A-Za-z0-9-]+)$/.exec(value);
+  return match && RESULT_IMAGE_ORIGIN ? "images/results/" + match[1] + ".jpg" : "";
+};
+
 const resultDisplay = (value) => {
   // Pictures uploaded in the admin panel live on the site itself.
-  if (/^\/api\//.test(value)) return RESULT_IMAGE_ORIGIN + value;
+  if (/^\/api\//.test(value)) {
+    const local = resultLocal(value);
+    return local || RESULT_IMAGE_ORIGIN + value;
+  }
   if (/^https?:\/\//i.test(value)) {
     return RESULT_IMAGE_ORIGIN + "/api/image?url=" + encodeURIComponent(value);
   }
@@ -520,13 +531,21 @@ const renderResults = (useBuiltIn = false) => {
         const delay = 800 * (attempt + 1);
         setTimeout(() => {
           if (!figure.isConnected) return;
-          const base = img.dataset.displaySrc || img.getAttribute("src") || "";
-          const sep = base.includes("?") ? "&" : "?";
-          img.src = base + sep + "_r=" + Date.now();
+          const base = (img.getAttribute("src") || img.dataset.displaySrc || "").split("?")[0];
+          if (!base) return;
+          img.src = base + "?_r=" + Date.now();
         }, delay);
         return;
       }
       const raw = img.dataset.source || "";
+      // On another site the local copy may not be there yet. Try the live
+      // site picture before giving up on this result.
+      if (/^\/api\//.test(raw) && RESULT_IMAGE_ORIGIN && img.dataset.tried !== "live" && !/^https?:\/\//i.test(img.getAttribute("src") || "")) {
+        img.dataset.tried = "live";
+        img.dataset.retried = "0";
+        img.src = RESULT_IMAGE_ORIGIN + raw;
+        return;
+      }
       if (/^https?:\/\//i.test(raw) && img.dataset.tried !== "direct" && img.getAttribute("src") !== raw) {
         img.dataset.tried = "direct";
         img.src = raw;
